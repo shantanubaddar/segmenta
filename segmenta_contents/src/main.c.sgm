@@ -1,0 +1,28 @@
+# Segmenta Card
+file: src/main.c
+lang: c
+hash: 08f29c3fcfe4d35e
+desc: 
+
+## Imports
+- "segmenta.h"
+- <stdio.h>
+- <string.h>
+
+## Used By
+(none)
+
+## Types & Structs
+(none)
+
+## Functions
+- print_usage
+  sig: static void print_usage(void)
+  params: void
+  returns: static void
+  desc: 
+- main
+  sig: int main(int argc, char **argv)
+  params: int argc, char **argv
+  returns: int
+  desc: 

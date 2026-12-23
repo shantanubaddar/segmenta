@@ -1,0 +1,13 @@
+# segmenta
+# Segmenta Project Directory
+
+commands.c | src/commands.c | c
+deps.c | src/deps.c | c
+main.c | src/main.c | c
+parse_c.c | src/parse_c.c | c
+parse_rust.c | src/parse_rust.c | c
+parse_seacount.c | src/parse_seacount.c | c
+project.c | src/project.c | c
+segmenta.h | src/segmenta.h | c
+sgm_io.c | src/sgm_io.c | c
+util.c | src/util.c | c

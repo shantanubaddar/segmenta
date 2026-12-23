@@ -1,0 +1,90 @@
+# Segmenta Card
+file: src/parse_seacount.c
+lang: c
+hash: 51bff8c97773a33a
+desc: 
+
+## Imports
+- "segmenta.h"
+- <ctype.h>
+- <stdio.h>
+- <stdlib.h>
+- <string.h>
+
+## Used By
+(none)
+
+## Types & Structs
+(none)
+
+## Functions
+- is_sc_ident_start
+  sig: static bool is_sc_ident_start(char c)
+  params: char c
+  returns: static bool
+  desc: 
+- is_sc_dir_char
+  sig: static bool is_sc_dir_char(char c)
+  params: char c
+  returns: static bool
+  desc: 
+- is_sc_word_char
+  sig: static bool is_sc_word_char(char c)
+  params: char c
+  returns: static bool
+  desc: 
+- strip_sc_comments
+  sig: static char * strip_sc_comments(const char *src)
+  params: const char *src
+  returns: static char *
+  desc: 
+- sc_skip_string
+  sig: static size_t sc_skip_string(const char *s, size_t i, size_t end)
+  params: const char *s, size_t i, size_t end
+  returns: static size_t
+  desc: 
+- sc_match_delim_n
+  sig: static size_t sc_match_delim_n(const char *s, size_t open_pos, size_t end, char open_c, char close_c)
+  params: const char *s, size_t open_pos, size_t end, char open_c, char close_c
+  returns: static size_t
+  desc: 
+- sc_skip_ws
+  sig: static void sc_skip_ws(const char *s, size_t *i)
+  params: const char *s, size_t *i
+  returns: static void
+  desc: 
+- sc_read_word
+  sig: static char * sc_read_word(const char *s, size_t *i)
+  params: const char *s, size_t *i
+  returns: static char *
+  desc: 
+- sc_summarize_block
+  sig: static char * sc_summarize_block(const char *body, size_t len)
+  params: const char *body, size_t len
+  returns: static char *
+  desc: 
+- scan_sc_registers
+  sig: static void scan_sc_registers(const char *s, size_t start, size_t end, SgmCard *card)
+  params: const char *s, size_t start, size_t end, SgmCard *card
+  returns: static void
+  desc: 
+- parse_sc_bundle
+  sig: static void parse_sc_bundle(const char *s, size_t *pos, size_t end, SgmCard *card)
+  params: const char *s, size_t *pos, size_t end, SgmCard *card
+  returns: static void
+  desc: 
+- parse_sc_scope
+  sig: static void parse_sc_scope(const char *s, size_t start, size_t end, const char *owner, SgmCard *card)
+  params: const char *s, size_t start, size_t end, const char *owner, SgmCard *card
+  returns: static void
+  desc: 
+- parse_seacount_source
+  sig: void parse_seacount_source(const char *src, SgmCard *card)
+  params: const char *src, SgmCard *card
+  returns: void
+  desc: 
+- parse_source_for_card
+  sig: void parse_source_for_card(const char *src, SgmCard *card)
+  params: const char *src, SgmCard *card
+  returns: void
+  desc: 

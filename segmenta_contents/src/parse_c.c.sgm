@@ -1,0 +1,90 @@
+# Segmenta Card
+file: src/parse_c.c
+lang: c
+hash: cdc8a9c6094b5838
+desc: 
+
+## Imports
+- "segmenta.h"
+- <ctype.h>
+- <stdio.h>
+- <stdlib.h>
+- <string.h>
+
+## Used By
+(none)
+
+## Types & Structs
+(none)
+
+## Functions
+- is_ident_start
+  sig: static bool is_ident_start(char c)
+  params: char c
+  returns: static bool
+  desc: 
+- is_ident_char
+  sig: static bool is_ident_char(char c)
+  params: char c
+  returns: static bool
+  desc: 
+- is_c_control_word
+  sig: static bool is_c_control_word(const char *w)
+  params: const char *w
+  returns: static bool
+  desc: 
+- strip_c_comments_only
+  sig: static char * strip_c_comments_only(const char *src)
+  params: const char *src
+  returns: static char *
+  desc: 
+- extract_c_includes
+  sig: static void extract_c_includes(const char *src, SgmCard *card)
+  params: const char *src, SgmCard *card
+  returns: static void
+  desc: 
+- strip_c_noise
+  sig: static char * strip_c_noise(const char *src)
+  params: const char *src
+  returns: static char *
+  desc: 
+- find_matching_delim
+  sig: static size_t find_matching_delim(const char *s, size_t open_pos, size_t end, char open_c, char close_c)
+  params: const char *s, size_t open_pos, size_t end, char open_c, char close_c
+  returns: static size_t
+  desc: 
+- summarize_c_body
+  sig: static char * summarize_c_body(const char *body, size_t len, bool is_enum)
+  params: const char *body, size_t len, bool is_enum
+  returns: static char *
+  desc: 
+- match_c_kw
+  sig: static bool match_c_kw(const char *s, size_t i, size_t end, const char *kw)
+  params: const char *s, size_t i, size_t end, const char *kw
+  returns: static bool
+  desc: 
+- parse_c_type_decl
+  sig: static void parse_c_type_decl(const char *s, size_t *pos, size_t end, SgmCard *card)
+  params: const char *s, size_t *pos, size_t end, SgmCard *card
+  returns: static void
+  desc: 
+- c_trailing_is_func_suffix
+  sig: static bool c_trailing_is_func_suffix(const char *s, size_t start, size_t end)
+  params: const char *s, size_t start, size_t end
+  returns: static bool
+  desc: 
+- try_parse_c_func
+  sig: static void try_parse_c_func(const char *s, size_t stmt_start, size_t open_paren, size_t close_paren, bool is_def, SgmCard *card)
+  params: const char *s, size_t stmt_start, size_t open_paren, size_t close_paren, bool is_def, SgmCard *card
+  returns: static void
+  desc: 
+- parse_c_scope
+  sig: static void parse_c_scope(const char *clean, size_t start, size_t end, SgmCard *card)
+  params: const char *clean, size_t start, size_t end, SgmCard *card
+  returns: static void
+  desc: 
+- parse_c_source
+  sig: void parse_c_source(const char *src, SgmCard *card)
+  params: const char *src, SgmCard *card
+  returns: void
+  desc: 

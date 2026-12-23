@@ -1,0 +1,65 @@
+# Segmenta Card
+file: src/commands.c
+lang: c
+hash: 9144668225fe09e3
+desc: 
+
+## Imports
+- "segmenta.h"
+- <stdio.h>
+- <stdlib.h>
+- <string.h>
+- <unistd.h>
+
+## Used By
+(none)
+
+## Types & Structs
+(none)
+
+## Functions
+- require_project_root
+  sig: static bool require_project_root(char *root, size_t sz)
+  params: char *root, size_t sz
+  returns: static bool
+  desc: 
+- print_ambiguous
+  sig: static void print_ambiguous(const char *query, const StrList *amb)
+  params: const char *query, const StrList *amb
+  returns: static void
+  desc: 
+- cmd_initialise
+  sig: int cmd_initialise(void)
+  params: void
+  returns: int
+  desc: 
+- cmd_list
+  sig: int cmd_list(void)
+  params: void
+  returns: int
+  desc: 
+- cmd_annotate
+  sig: int cmd_annotate(const char *target, bool force_all)
+  params: const char *target, bool force_all
+  returns: int
+  desc: 
+- cmd_describe_read
+  sig: int cmd_describe_read(const char *query)
+  params: const char *query
+  returns: int
+  desc: 
+- cmd_describe_write
+  sig: int cmd_describe_write(const char *query, const char *symbol, const char *desc)
+  params: const char *query, const char *symbol, const char *desc
+  returns: int
+  desc: 
+- cmd_find
+  sig: int cmd_find(const char *symbol)
+  params: const char *symbol
+  returns: int
+  desc: 
+- cmd_status
+  sig: int cmd_status(void)
+  params: void
+  returns: int
+  desc: 

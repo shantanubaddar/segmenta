@@ -1,0 +1,80 @@
+# Segmenta Card
+file: src/deps.c
+lang: c
+hash: 809c5f01dd861c4e
+desc: Resolves cross-file imports into reverse Used By lists
+
+## Imports
+- "segmenta.h"
+- <ctype.h>
+- <stdio.h>
+- <stdlib.h>
+- <string.h>
+
+## Used By
+(none)
+
+## Types & Structs
+(none)
+
+## Functions
+- find_card_exact
+  sig: static int find_card_exact(const SgmCard *cards, size_t count, const char *rel)
+  params: const SgmCard *cards, size_t count, const char *rel
+  returns: static int
+  desc: 
+- find_card_by_suffix
+  sig: static int find_card_by_suffix(const SgmCard *cards, size_t count, const char *suffix)
+  params: const SgmCard *cards, size_t count, const char *suffix
+  returns: static int
+  desc: 
+- add_dep_link
+  sig: static void add_dep_link(SgmCard *cards, size_t count, size_t from_idx, int target_idx)
+  params: SgmCard *cards, size_t count, size_t from_idx, int target_idx
+  returns: static void
+  desc: 
+- resolve_relative_or_suffix
+  sig: static void resolve_relative_or_suffix(SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *target)
+  params: SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *target
+  returns: static void
+  desc: 
+- resolve_rust_mod
+  sig: static void resolve_rust_mod(SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *mod_name)
+  params: SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *mod_name
+  returns: static void
+  desc: 
+- resolve_c_import
+  sig: static void resolve_c_import(SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *imp)
+  params: SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *imp
+  returns: static void
+  desc: 
+- rust_crate_root_dir
+  sig: static void rust_crate_root_dir(const char *rel_path, char *out, size_t out_sz)
+  params: const char *rel_path, char *out, size_t out_sz
+  returns: static void
+  desc: 
+- resolve_rust_import
+  sig: static void resolve_rust_import(SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *imp)
+  params: SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *imp
+  returns: static void
+  desc: 
+- find_card_icase_suffix
+  sig: static int find_card_icase_suffix(const SgmCard *cards, size_t count, const char *suffix)
+  params: const SgmCard *cards, size_t count, const char *suffix
+  returns: static int
+  desc: 
+- resolve_seacount_import
+  sig: static void resolve_seacount_import(SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *imp)
+  params: SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *imp
+  returns: static void
+  desc: 
+- cmp_str_ptr
+  sig: static int cmp_str_ptr(const void *a, const void *b)
+  params: const void *a, const void *b
+  returns: static int
+  desc: 
+- compute_reverse_deps
+  sig: void compute_reverse_deps(SgmCard *cards, size_t count)
+  params: SgmCard *cards, size_t count
+  returns: void
+  desc: Populates used_by across all project cards

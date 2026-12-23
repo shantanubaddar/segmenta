@@ -1,0 +1,75 @@
+# Segmenta Card
+file: src/project.c
+lang: c
+hash: de265620c0e056fa
+desc: 
+
+## Imports
+- "segmenta.h"
+- <dirent.h>
+- <errno.h>
+- <fcntl.h>
+- <stdio.h>
+- <stdlib.h>
+- <string.h>
+- <sys/stat.h>
+- <sys/wait.h>
+- <unistd.h>
+
+## Used By
+(none)
+
+## Types & Structs
+(none)
+
+## Functions
+- should_skip_dir
+  sig: static bool should_skip_dir(const char *name, bool is_root)
+  params: const char *name, bool is_root
+  returns: static bool
+  desc: 
+- find_project_root
+  sig: bool find_project_root(char *out_root, size_t out_sz)
+  params: char *out_root, size_t out_sz
+  returns: bool
+  desc: 
+- walk_dir
+  sig: static void walk_dir(const char *root, const char *rel_prefix, DirIndex *idx)
+  params: const char *root, const char *rel_prefix, DirIndex *idx
+  returns: static void
+  desc: 
+- cmp_dir_entry
+  sig: static int cmp_dir_entry(const void *a, const void *b)
+  params: const void *a, const void *b
+  returns: static int
+  desc: 
+- scan_project_files
+  sig: void scan_project_files(const char *root, DirIndex *idx)
+  params: const char *root, DirIndex *idx
+  returns: void
+  desc: 
+- run_git_capture
+  sig: static bool run_git_capture(char *const argv[], char **out_buf, size_t *out_len)
+  params: char *const argv[], char **out_buf, size_t *out_len
+  returns: static bool
+  desc: 
+- git_collect_dirty_files
+  sig: bool git_collect_dirty_files(const char *root, StrList *dirty_out)
+  params: const char *root, StrList *dirty_out
+  returns: bool
+  desc: 
+- sgm_card_path
+  sig: void sgm_card_path(const char *root, const char *rel_path, char *out, size_t out_sz)
+  params: const char *root, const char *rel_path, char *out, size_t out_sz
+  returns: void
+  desc: 
+- sgm_index_path
+  sig: void sgm_index_path(const char *root, char *out, size_t out_sz)
+  params: const char *root, char *out, size_t out_sz
+  returns: void
+  desc: 
+- resolve_project_file
+  sig: bool resolve_project_file(const DirIndex *idx, const char *query, char *out_rel, size_t out_sz, StrList *ambiguous)
+  params: const DirIndex *idx, const char *query, char *out_rel, size_t out_sz, StrList *ambiguous
+  returns: bool
+  desc: 

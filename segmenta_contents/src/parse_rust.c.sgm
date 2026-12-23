@@ -1,0 +1,85 @@
+# Segmenta Card
+file: src/parse_rust.c
+lang: c
+hash: 4c529a725c89ed1d
+desc: 
+
+## Imports
+- "segmenta.h"
+- <ctype.h>
+- <stdio.h>
+- <stdlib.h>
+- <string.h>
+
+## Used By
+(none)
+
+## Types & Structs
+(none)
+
+## Functions
+- is_rs_ident_start
+  sig: static bool is_rs_ident_start(char c)
+  params: char c
+  returns: static bool
+  desc: 
+- is_rs_ident_char
+  sig: static bool is_rs_ident_char(char c)
+  params: char c
+  returns: static bool
+  desc: 
+- strip_rust_noise
+  sig: static char * strip_rust_noise(const char *src)
+  params: const char *src
+  returns: static char *
+  desc: 
+- rs_match_delim_n
+  sig: static size_t rs_match_delim_n(const char *s, size_t open_pos, size_t end, char open_c, char close_c)
+  params: const char *s, size_t open_pos, size_t end, char open_c, char close_c
+  returns: static size_t
+  desc: 
+- rs_match_delim
+  sig: static size_t rs_match_delim(const char *s, size_t open_pos, char open_c, char close_c)
+  params: const char *s, size_t open_pos, char open_c, char close_c
+  returns: static size_t
+  desc: 
+- skip_ws
+  sig: static void skip_ws(const char *s, size_t *i)
+  params: const char *s, size_t *i
+  returns: static void
+  desc: 
+- match_kw
+  sig: static bool match_kw(const char *s, size_t i, const char *kw)
+  params: const char *s, size_t i, const char *kw
+  returns: static bool
+  desc: 
+- find_rs_kw
+  sig: static char * find_rs_kw(char *s, const char *kw)
+  params: char *s, const char *kw
+  returns: static char *
+  desc: 
+- read_ident
+  sig: static char * read_ident(const char *s, size_t *i)
+  params: const char *s, size_t *i
+  returns: static char *
+  desc: 
+- summarize_rs_items
+  sig: static char * summarize_rs_items(const char *body, size_t len, bool is_trait)
+  params: const char *body, size_t len, bool is_trait
+  returns: static char *
+  desc: 
+- extract_impl_owner
+  sig: static char * extract_impl_owner(char *hdr)
+  params: char *hdr
+  returns: static char *
+  desc: 
+- parse_rs_scope
+  sig: static void parse_rs_scope(const char *s, size_t start, size_t end, const char *impl_owner, SgmCard *card)
+  params: const char *s, size_t start, size_t end, const char *impl_owner, SgmCard *card
+  returns: static void
+  desc: 
+- parse_rust_source
+  sig: void parse_rust_source(const char *src, SgmCard *card)
+  params: const char *src, SgmCard *card
+  returns: void
+  desc: 

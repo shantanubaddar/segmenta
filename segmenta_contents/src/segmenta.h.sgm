@@ -1,0 +1,367 @@
+# Segmenta Card
+file: src/segmenta.h
+lang: c
+hash: baceaedea8f3ebaa
+desc: 
+
+## Imports
+- <stdbool.h>
+- <stddef.h>
+- <stdint.h>
+
+## Used By
+- src/commands.c
+- src/deps.c
+- src/main.c
+- src/parse_c.c
+- src/parse_rust.c
+- src/parse_seacount.c
+- src/project.c
+- src/sgm_io.c
+- src/util.c
+
+## Types & Structs
+- enum Lang
+  values: LANG_UNKNOWN, LANG_C, LANG_RUST, LANG_SEACOUNT
+  desc: 
+- struct StrList
+  values: char **items, size_t count, size_t cap
+  desc: 
+- struct TypeItem
+  values: char *kind, char *name, char *values, char *desc
+  desc: 
+- struct FuncItem
+  values: char *owner, char *name, char *signature, char *params, char *returns, char *desc
+  desc: 
+- struct NotePair
+  values: char *key, char *desc
+  desc: 
+- struct StrBuf
+  values: char *buf, size_t len, size_t cap
+  desc: 
+- struct SgmCard
+  values: char *rel_path, Lang lang, char hash[17], char *desc, StrList imports, StrList used_by, TypeItem *types, size_t type_count, size_t type_cap, FuncItem *funcs, size_t func_count, size_t func_cap, NotePair *orphans, size_t orphan_count, size_t orphan_cap
+  desc: 
+- struct DirEntry
+  values: char *name, char *rel_path, Lang lang
+  desc: 
+- struct DirIndex
+  values: char *project_name, DirEntry *entries, size_t count, size_t cap
+  desc: 
+
+## Functions
+- sgm_strdup
+  sig: char * sgm_strdup(const char *s)
+  params: const char *s
+  returns: char *
+  desc: 
+- sgm_strndup
+  sig: char * sgm_strndup(const char *s, size_t n)
+  params: const char *s, size_t n
+  returns: char *
+  desc: 
+- sgm_xmalloc
+  sig: void * sgm_xmalloc(size_t n)
+  params: size_t n
+  returns: void *
+  desc: 
+- sgm_xrealloc
+  sig: void * sgm_xrealloc(void *ptr, size_t n)
+  params: void *ptr, size_t n
+  returns: void *
+  desc: 
+- sgm_trim_inplace
+  sig: char * sgm_trim_inplace(char *s)
+  params: char *s
+  returns: char *
+  desc: 
+- sgm_collapse_ws
+  sig: char * sgm_collapse_ws(const char *s)
+  params: const char *s
+  returns: char *
+  desc: 
+- sgm_hash_hex
+  sig: void sgm_hash_hex(const char *data, size_t len, char out[17])
+  params: const char *data, size_t len, char out[17]
+  returns: void
+  desc: 
+- sgm_read_file
+  sig: char * sgm_read_file(const char *path, size_t *out_len)
+  params: const char *path, size_t *out_len
+  returns: char *
+  desc: 
+- sgm_write_file
+  sig: bool sgm_write_file(const char *path, const char *data)
+  params: const char *path, const char *data
+  returns: bool
+  desc: 
+- sgm_mkdir_p
+  sig: bool sgm_mkdir_p(const char *dir)
+  params: const char *dir
+  returns: bool
+  desc: 
+- sgm_file_exists
+  sig: bool sgm_file_exists(const char *path)
+  params: const char *path
+  returns: bool
+  desc: 
+- sgm_is_dir
+  sig: bool sgm_is_dir(const char *path)
+  params: const char *path
+  returns: bool
+  desc: 
+- sgm_basename
+  sig: const char * sgm_basename(const char *path)
+  params: const char *path
+  returns: const char *
+  desc: 
+- sgm_dirname
+  sig: void sgm_dirname(const char *path, char *out, size_t out_sz)
+  params: const char *path, char *out, size_t out_sz
+  returns: void
+  desc: 
+- sgm_normalize_path
+  sig: void sgm_normalize_path(const char *in, char *out, size_t out_sz)
+  params: const char *in, char *out, size_t out_sz
+  returns: void
+  desc: 
+- sgm_str_ends_with
+  sig: bool sgm_str_ends_with(const char *s, const char *suffix)
+  params: const char *s, const char *suffix
+  returns: bool
+  desc: 
+- sgm_str_icontains
+  sig: bool sgm_str_icontains(const char *haystack, const char *needle)
+  params: const char *haystack, const char *needle
+  returns: bool
+  desc: 
+- sb_init
+  sig: void sb_init(StrBuf *sb)
+  params: StrBuf *sb
+  returns: void
+  desc: 
+- sb_append
+  sig: void sb_append(StrBuf *sb, const char *s)
+  params: StrBuf *sb, const char *s
+  returns: void
+  desc: 
+- sb_append_n
+  sig: void sb_append_n(StrBuf *sb, const char *s, size_t n)
+  params: StrBuf *sb, const char *s, size_t n
+  returns: void
+  desc: 
+- sb_append_line
+  sig: void sb_append_line(StrBuf *sb, const char *prefix, const char *val)
+  params: StrBuf *sb, const char *prefix, const char *val
+  returns: void
+  desc: 
+- sb_free
+  sig: void sb_free(StrBuf *sb)
+  params: StrBuf *sb
+  returns: void
+  desc: 
+- strlist_init
+  sig: void strlist_init(StrList *l)
+  params: StrList *l
+  returns: void
+  desc: 
+- strlist_push
+  sig: void strlist_push(StrList *l, const char *s)
+  params: StrList *l, const char *s
+  returns: void
+  desc: 
+- strlist_contains
+  sig: bool strlist_contains(const StrList *l, const char *s)
+  params: const StrList *l, const char *s
+  returns: bool
+  desc: 
+- strlist_push_unique
+  sig: void strlist_push_unique(StrList *l, const char *s)
+  params: StrList *l, const char *s
+  returns: void
+  desc: 
+- strlist_free
+  sig: void strlist_free(StrList *l)
+  params: StrList *l
+  returns: void
+  desc: 
+- card_init
+  sig: void card_init(SgmCard *c, const char *rel_path, Lang lang)
+  params: SgmCard *c, const char *rel_path, Lang lang
+  returns: void
+  desc: 
+- card_clone
+  sig: void card_clone(SgmCard *dst, const SgmCard *src)
+  params: SgmCard *dst, const SgmCard *src
+  returns: void
+  desc: 
+- card_free
+  sig: void card_free(SgmCard *c)
+  params: SgmCard *c
+  returns: void
+  desc: 
+- card_add_type
+  sig: void card_add_type(SgmCard *c, const char *kind, const char *name, const char *values, const char *desc)
+  params: SgmCard *c, const char *kind, const char *name, const char *values, const char *desc
+  returns: void
+  desc: 
+- card_add_func
+  sig: void card_add_func(SgmCard *c, const char *owner, const char *name, const char *signature, const char *params, const char *returns, const char *desc)
+  params: SgmCard *c, const char *owner, const char *name, const char *signature, const char *params, const char *returns, const char *desc
+  returns: void
+  desc: 
+- card_add_orphan
+  sig: void card_add_orphan(SgmCard *c, const char *key, const char *desc)
+  params: SgmCard *c, const char *key, const char *desc
+  returns: void
+  desc: 
+- dir_index_init
+  sig: void dir_index_init(DirIndex *idx, const char *project_name)
+  params: DirIndex *idx, const char *project_name
+  returns: void
+  desc: 
+- dir_index_add
+  sig: void dir_index_add(DirIndex *idx, const char *rel_path, Lang lang)
+  params: DirIndex *idx, const char *rel_path, Lang lang
+  returns: void
+  desc: 
+- dir_index_free
+  sig: void dir_index_free(DirIndex *idx)
+  params: DirIndex *idx
+  returns: void
+  desc: 
+- lang_to_str
+  sig: const char * lang_to_str(Lang lang)
+  params: Lang lang
+  returns: const char *
+  desc: 
+- lang_from_path
+  sig: Lang lang_from_path(const char *path)
+  params: const char *path
+  returns: Lang
+  desc: 
+- lang_from_str
+  sig: Lang lang_from_str(const char *s)
+  params: const char *s
+  returns: Lang
+  desc: 
+- find_project_root
+  sig: bool find_project_root(char *out_root, size_t out_sz)
+  params: char *out_root, size_t out_sz
+  returns: bool
+  desc: 
+- scan_project_files
+  sig: void scan_project_files(const char *root, DirIndex *idx)
+  params: const char *root, DirIndex *idx
+  returns: void
+  desc: 
+- git_collect_dirty_files
+  sig: bool git_collect_dirty_files(const char *root, StrList *dirty_out)
+  params: const char *root, StrList *dirty_out
+  returns: bool
+  desc: 
+- sgm_card_path
+  sig: void sgm_card_path(const char *root, const char *rel_path, char *out, size_t out_sz)
+  params: const char *root, const char *rel_path, char *out, size_t out_sz
+  returns: void
+  desc: 
+- sgm_index_path
+  sig: void sgm_index_path(const char *root, char *out, size_t out_sz)
+  params: const char *root, char *out, size_t out_sz
+  returns: void
+  desc: 
+- resolve_project_file
+  sig: bool resolve_project_file(const DirIndex *idx, const char *query, char *out_rel, size_t out_sz, StrList *ambiguous)
+  params: const DirIndex *idx, const char *query, char *out_rel, size_t out_sz, StrList *ambiguous
+  returns: bool
+  desc: 
+- write_dir_index
+  sig: bool write_dir_index(const char *root, const DirIndex *idx)
+  params: const char *root, const DirIndex *idx
+  returns: bool
+  desc: 
+- read_dir_index
+  sig: bool read_dir_index(const char *root, DirIndex *idx)
+  params: const char *root, DirIndex *idx
+  returns: bool
+  desc: 
+- write_sgm_card
+  sig: bool write_sgm_card(const char *root, const SgmCard *card)
+  params: const char *root, const SgmCard *card
+  returns: bool
+  desc: 
+- read_sgm_card
+  sig: bool read_sgm_card(const char *root, const char *rel_path, SgmCard *out)
+  params: const char *root, const char *rel_path, SgmCard *out
+  returns: bool
+  desc: 
+- merge_preserved_notes
+  sig: void merge_preserved_notes(SgmCard *fresh, const SgmCard *old_card)
+  params: SgmCard *fresh, const SgmCard *old_card
+  returns: void
+  desc: 
+- cards_equal_serialized
+  sig: bool cards_equal_serialized(const SgmCard *a, const SgmCard *b)
+  params: const SgmCard *a, const SgmCard *b
+  returns: bool
+  desc: 
+- parse_c_source
+  sig: void parse_c_source(const char *src, SgmCard *card)
+  params: const char *src, SgmCard *card
+  returns: void
+  desc: 
+- parse_rust_source
+  sig: void parse_rust_source(const char *src, SgmCard *card)
+  params: const char *src, SgmCard *card
+  returns: void
+  desc: 
+- parse_seacount_source
+  sig: void parse_seacount_source(const char *src, SgmCard *card)
+  params: const char *src, SgmCard *card
+  returns: void
+  desc: 
+- parse_source_for_card
+  sig: void parse_source_for_card(const char *src, SgmCard *card)
+  params: const char *src, SgmCard *card
+  returns: void
+  desc: 
+- compute_reverse_deps
+  sig: void compute_reverse_deps(SgmCard *cards, size_t count)
+  params: SgmCard *cards, size_t count
+  returns: void
+  desc: 
+- cmd_initialise
+  sig: int cmd_initialise(void)
+  params: void
+  returns: int
+  desc: 
+- cmd_list
+  sig: int cmd_list(void)
+  params: void
+  returns: int
+  desc: 
+- cmd_annotate
+  sig: int cmd_annotate(const char *target, bool force_all)
+  params: const char *target, bool force_all
+  returns: int
+  desc: 
+- cmd_describe_read
+  sig: int cmd_describe_read(const char *query)
+  params: const char *query
+  returns: int
+  desc: 
+- cmd_describe_write
+  sig: int cmd_describe_write(const char *query, const char *symbol, const char *desc)
+  params: const char *query, const char *symbol, const char *desc
+  returns: int
+  desc: 
+- cmd_find
+  sig: int cmd_find(const char *symbol)
+  params: const char *symbol
+  returns: int
+  desc: 
+- cmd_status
+  sig: int cmd_status(void)
+  params: void
+  returns: int
+  desc: 

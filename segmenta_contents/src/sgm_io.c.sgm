@@ -1,0 +1,61 @@
+# Segmenta Card
+file: src/sgm_io.c
+lang: c
+hash: 4ff590b28bcb9243
+desc: 
+
+## Imports
+- "segmenta.h"
+- <stdio.h>
+- <stdlib.h>
+- <string.h>
+
+## Used By
+(none)
+
+## Types & Structs
+- enum Section
+  values: SEC_HEADER, SEC_IMPORTS, SEC_USED_BY, SEC_TYPES, SEC_FUNCS, SEC_ORPHANS
+  desc: 
+
+## Functions
+- write_dir_index
+  sig: bool write_dir_index(const char *root, const DirIndex *idx)
+  params: const char *root, const DirIndex *idx
+  returns: bool
+  desc: 
+- read_dir_index
+  sig: bool read_dir_index(const char *root, DirIndex *idx)
+  params: const char *root, DirIndex *idx
+  returns: bool
+  desc: 
+- serialize_card
+  sig: static char * serialize_card(const SgmCard *c)
+  params: const SgmCard *c
+  returns: static char *
+  desc: 
+- write_sgm_card
+  sig: bool write_sgm_card(const char *root, const SgmCard *card)
+  params: const char *root, const SgmCard *card
+  returns: bool
+  desc: 
+- cards_equal_serialized
+  sig: bool cards_equal_serialized(const SgmCard *a, const SgmCard *b)
+  params: const SgmCard *a, const SgmCard *b
+  returns: bool
+  desc: 
+- read_sgm_card
+  sig: bool read_sgm_card(const char *root, const char *rel_path, SgmCard *out)
+  params: const char *root, const char *rel_path, SgmCard *out
+  returns: bool
+  desc: 
+- func_full_key
+  sig: static void func_full_key(const FuncItem *f, char *buf, size_t sz)
+  params: const FuncItem *f, char *buf, size_t sz
+  returns: static void
+  desc: 
+- merge_preserved_notes
+  sig: void merge_preserved_notes(SgmCard *fresh, const SgmCard *old_card)
+  params: SgmCard *fresh, const SgmCard *old_card
+  returns: void
+  desc: 
