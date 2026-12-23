@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="assets/segmenta-logo.png" alt="Segmenta logo" width="420" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/segmenta-logo-darkmode.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/segmenta-logo.png" />
+    <img src="assets/segmenta-logo.png" alt="Segmenta logo" width="420" />
+  </picture>
 </p>
 
 # Segmenta
