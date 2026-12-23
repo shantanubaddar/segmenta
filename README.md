@@ -144,6 +144,14 @@ $ segmenta status
 Project 'segmenta': 10 fresh, 0 stale, 0 missing (10 total).
 ```
 
+## Contributing
+
+Contributions are welcome—whether it's adding support for a new language or improving C, Rust, or Seacount parsing. See [CONTRIBUTING.md](CONTRIBUTING.md) for a quick guide.
+
+## License
+
+Segmenta is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) for details.
+
 ---
 
 An ASCII version of the logo lives in [assets/logo.txt](assets/logo.txt).
