@@ -235,6 +235,165 @@ def test_cli_validation(base):
     check("rejects extra find arg", rc4 != 0)
 
 
+def test_c_preproc_quotes_and_attrs(base):
+    print("8. C preprocessor strings, #if 0 apostrophes, C23 digit seps & attributes")
+    d = os.path.join(base, "t8_c_more")
+    os.makedirs(d)
+    open(os.path.join(d, "edge.c"), "w").write(
+        '#define BLOCK_OPEN "/*"\n'
+        '#define LINE_NOTE 1 // mentions /* comment token\n'
+        '#if 0\n'
+        "Don't parse legacy prose\n"
+        '#endif\n'
+        'int c23_sep = 1\'000\'000 + 0xFF\'FF;\n'
+        'struct __attribute__((packed)) PackedA { int a; };\n'
+        'typedef struct { int b; } __attribute__((packed)) PackedB;\n'
+        'struct alignas(16) AlignedC { int c; };\n'
+        '__attribute__((always_inline)) static inline int fast_fn(int x) { return x; }\n'
+    )
+    rc, _, err = run(d, "annotate")
+    check("C edge annotate succeeds", rc == 0, err)
+    _, card, _ = run(d, "describe", "edge.c")
+    check("captures struct PackedA", "- struct PackedA\n" in card, card)
+    check("captures typedef PackedB (not __attribute__)",
+          "- struct PackedB\n" in card and "struct __attribute__" not in card, card)
+    check("captures struct AlignedC (not fn alignas)",
+          "- struct AlignedC\n" in card and "- alignas\n" not in card, card)
+    check("captures leading-attribute fast_fn",
+          "- fast_fn\n  sig: static inline int fast_fn(int x)\n" in card, card)
+
+
+def test_rust_arrays_extern_and_deps(base):
+    print("9. Rust [T; N] arrays, extern blocks, super/self deps & trait note merging")
+    d = os.path.join(base, "t9_rust_more")
+    os.makedirs(os.path.join(d, "src", "sub", "deep"))
+    open(os.path.join(d, "src", "utils.rs"), "w").write("pub fn root_util() {}\n")
+    open(os.path.join(d, "src", "sub", "utils.rs"), "w").write("pub fn sub_util() {}\n")
+    open(os.path.join(d, "src", "sub", "deep", "leaf.rs"), "w").write("pub fn leaf_fn() {}\n")
+    open(os.path.join(d, "src", "sub", "child.rs"), "w").write(
+        'use super::utils::sub_util;\n'
+        'use self::child_sub;\n'
+        'pub struct Digest([u8; 32]);\n'
+        'const CMP_OK: bool = 1 < 2;\n'
+        'macro_rules! gen_dummy ( () => { fn hidden_in_macro() {} }; );\n'
+        'extern "C" {\n'
+        '    pub fn c_ffi_open(path: *const i8) -> i32;\n'
+        '}\n'
+        'pub fn compute_hash(data: &[u8]) -> [u8; 32] {\n'
+        '    fn inner_local() {}\n'
+        '    [0; 32]\n'
+        '}\n'
+        'impl From<[u8; 32]> for Digest {\n'
+        '    fn from(b: [u8; 32]) -> Self { Digest(b) }\n'
+        '}\n'
+        'impl From<&[u8]> for Digest {\n'
+        '    fn from(s: &[u8]) -> Self { todo!() }\n'
+        '}\n'
+    )
+    os.makedirs(os.path.join(d, "src", "sub", "child"))
+    open(os.path.join(d, "src", "sub", "child", "child_sub.rs"), "w").write(
+        "use super::super::super::utils::root_util;\npub fn cs() {}\n"
+    )
+
+    rc, _, err = run(d, "annotate")
+    check("Rust more annotate succeeds", rc == 0, err)
+    _, card, _ = run(d, "describe", "child.rs")
+    check("preserves [u8; 32] return type",
+          "sig: pub fn compute_hash(data: &[u8]) -> [u8; 32]\n" in card and "returns: [u8; 32]\n" in card, card)
+    check("does not leak inner fn or macro fn",
+          "inner_local" not in card and "hidden_in_macro" not in card, card)
+    check("captures extern \"C\" fn", "- c_ffi_open\n" in card, card)
+    check("captures impl From<[u8; 32]> for Digest", "params: b: [u8; 32]" in card, card)
+
+    _, root_u, _ = run(d, "describe", "src/utils.rs")
+    _, sub_u, _ = run(d, "describe", "src/sub/utils.rs")
+    _, csub, _ = run(d, "describe", "child_sub.rs")
+    check("super::utils links src/sub/utils.rs", "- src/sub/child.rs" in sub_u, sub_u)
+    check("super::utils does NOT falsely link src/utils.rs",
+          "- src/sub/child.rs" not in root_u, root_u)
+    check("super::super::super::utils links src/utils.rs",
+          "- src/sub/child/child_sub.rs" in root_u, root_u)
+    check("self::child_sub links child/child_sub.rs",
+          "- src/sub/child.rs" in csub, csub)
+
+    # Signature-aware note preservation across multiple From<T> impls + no-space desc:
+    card_p = os.path.join(d, "segmenta_contents", "src", "sub", "child.rs.sgm")
+    txt = open(card_p).read()
+    txt = txt.replace(
+        "  params: b: [u8; 32]\n  returns: Self\n  desc: ",
+        "  params: b: [u8; 32]\n  returns: Self\n  desc:FROM_ARRAY_NOTE",
+    ).replace(
+        "  params: s: &[u8]\n  returns: Self\n  desc: ",
+        "  params: s: &[u8]\n  returns: Self\n  desc: FROM_SLICE_NOTE",
+    )
+    open(card_p, "w").write(txt)
+    # Prepend a new From<u64> impl and swap order of the existing two
+    open(os.path.join(d, "src", "sub", "child.rs"), "w").write(
+        'pub struct Digest([u8; 32]);\n'
+        'impl From<u64> for Digest { fn from(v: u64) -> Self { todo!() } }\n'
+        'impl From<&[u8]> for Digest { fn from(s: &[u8]) -> Self { todo!() } }\n'
+        'impl From<[u8; 32]> for Digest { fn from(b: [u8; 32]) -> Self { Digest(b) } }\n'
+    )
+    run(d, "annotate")
+    _, card2, _ = run(d, "describe", "child.rs")
+    check("From<&[u8]> keeps its own note after reorder",
+          "params: s: &[u8]\n  returns: Self\n  desc: FROM_SLICE_NOTE" in card2, card2)
+    check("From<[u8; 32]> keeps no-space note after reorder",
+          "params: b: [u8; 32]\n  returns: Self\n  desc: FROM_ARRAY_NOTE" in card2, card2)
+
+
+def test_cli_lifecycle_and_paths(base):
+    print("10. CLI lifecycle, subdir paths, single-file Used By & stale card cleanup")
+    # Invalid target in uninitialised dir must not create segmenta_contents/
+    d_bad = os.path.join(base, "t10_uninit")
+    os.makedirs(d_bad)
+    rc, _, _ = run(d_bad, "annotate", "missing.c")
+    check("failed annotate in uninit dir leaves no segmenta_contents",
+          rc != 0 and not os.path.exists(os.path.join(d_bad, "segmenta_contents")))
+
+    d = os.path.join(base, "t10_proj")
+    os.makedirs(os.path.join(d, "src", "foo"))
+    os.makedirs(os.path.join(d, "src", "bar"))
+    open(os.path.join(d, "src", "hdr.h"), "w").write("int api(void);\n")
+    open(os.path.join(d, "src", "foo", "mod.rs"), "w").write("pub fn foo_m() {}\n")
+    open(os.path.join(d, "src", "bar", "mod.rs"), "w").write("pub fn bar_m() {}\n")
+    open(os.path.join(d, "src", "use_hdr.c"), "w").write('#include "hdr.h"\nint main(void) { return api(); }\n')
+
+    run(d, "initialise")
+    rc_find, _, err_find = run(d, "find", "api")
+    check("find before annotate warns clearly",
+          rc_find != 0 and "segmenta annotate" in err_find, err_find)
+
+    # Single-file annotate right after initialise computes accurate Used By
+    rc_sf, _, _ = run(d, "annotate", "hdr.h")
+    _, hdr_card, _ = run(d, "describe", "hdr.h")
+    check("single-file annotate populates Used By from unannotated siblings",
+          rc_sf == 0 and "- src/use_hdr.c" in hdr_card, hdr_card)
+    check("single-file annotate still did not write use_hdr.c.sgm",
+          not os.path.exists(os.path.join(d, "segmenta_contents", "src", "use_hdr.c.sgm")))
+
+    # Full annotate via literal 'project' keyword
+    rc_proj, _, err_proj = run(d, "annotate", "project")
+    check("annotate 'project' keyword succeeds", rc_proj == 0, err_proj)
+
+    # Subdirectory ../ path and local ambiguous basename disambiguation
+    foo_dir = os.path.join(d, "src", "foo")
+    rc_rel, out_rel, err_rel = run(foo_dir, "describe", "../hdr.h")
+    rc_loc, out_loc, err_loc = run(foo_dir, "describe", "./mod.rs")
+    check("subdir '../hdr.h' resolves", rc_rel == 0 and "file: src/hdr.h" in out_rel, err_rel)
+    check("subdir './mod.rs' disambiguates local file",
+          rc_loc == 0 and "file: src/foo/mod.rs" in out_loc, err_loc)
+
+    # Deleting a source file reports [orphaned] in status and cleans up on annotate
+    os.remove(os.path.join(d, "src", "bar", "mod.rs"))
+    _, st_out, _ = run(d, "status")
+    check("status reports orphaned card for deleted source",
+          "[orphaned] src/bar/mod.rs" in st_out, st_out)
+    run(d, "annotate")
+    check("annotate prunes stale card and empty dir",
+          not os.path.exists(os.path.join(d, "segmenta_contents", "src", "bar")))
+
+
 def main():
     base = tempfile.mkdtemp(prefix="segmenta_tests_")
     try:
@@ -245,6 +404,9 @@ def main():
         test_single_file_annotate_and_notes(base)
         test_git_safety_and_monorepo(base)
         test_cli_validation(base)
+        test_c_preproc_quotes_and_attrs(base)
+        test_rust_arrays_extern_and_deps(base)
+        test_cli_lifecycle_and_paths(base)
     finally:
         shutil.rmtree(base)
 

@@ -230,8 +230,142 @@ void sgm_index_path(const char *root, char *out, size_t out_sz) {
     snprintf(out, out_sz, "%s/%s/%s", root, SGM_DIR_NAME, SGM_INDEX_NAME);
 }
 
-bool resolve_project_file(const DirIndex *idx, const char *query,
+static int cmp_str_item(const void *a, const void *b) {
+    const char *sa = *(const char *const *)a;
+    const char *sb = *(const char *const *)b;
+    return strcmp(sa, sb);
+}
+
+static bool dir_index_has_rel(const DirIndex *idx, const char *rel_path) {
+    for (size_t i = 0; i < idx->count; i++) {
+        if (strcmp(idx->entries[i].rel_path, rel_path) == 0) return true;
+    }
+    return false;
+}
+
+static void walk_sgm_cards(const char *sgm_root, const char *rel_prefix,
+                           const DirIndex *idx, StrList *stale_out) {
+    char full_dir[SGM_MAX_PATH * 2];
+    if (rel_prefix[0]) snprintf(full_dir, sizeof(full_dir), "%s/%s", sgm_root, rel_prefix);
+    else snprintf(full_dir, sizeof(full_dir), "%s", sgm_root);
+
+    DIR *dp = opendir(full_dir);
+    if (!dp) return;
+
+    struct dirent *ent;
+    while ((ent = readdir(dp)) != NULL) {
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) continue;
+
+        char rel[SGM_MAX_PATH];
+        if (rel_prefix[0]) snprintf(rel, sizeof(rel), "%s/%s", rel_prefix, ent->d_name);
+        else snprintf(rel, sizeof(rel), "%s", ent->d_name);
+
+        if (!rel_prefix[0] && strcmp(ent->d_name, SGM_INDEX_NAME) == 0) continue;
+
+        char full[SGM_MAX_PATH * 2];
+        snprintf(full, sizeof(full), "%s/%s", sgm_root, rel);
+
+        struct stat st;
+        if (lstat(full, &st) != 0 || S_ISLNK(st.st_mode)) continue;
+
+        if (S_ISDIR(st.st_mode)) {
+            walk_sgm_cards(sgm_root, rel, idx, stale_out);
+        } else if (S_ISREG(st.st_mode) && sgm_str_ends_with(rel, ".sgm")) {
+            size_t src_len = strlen(rel) - 4;
+            if (src_len > 0) {
+                char *src_rel = sgm_strndup(rel, src_len);
+                if (!dir_index_has_rel(idx, src_rel)) {
+                    strlist_push_unique(stale_out, src_rel);
+                }
+                free(src_rel);
+            }
+        }
+    }
+    closedir(dp);
+}
+
+void collect_stale_sgm_cards(const char *root, const DirIndex *idx, StrList *stale_rel_out) {
+    char sgm_root[SGM_MAX_PATH + 32];
+    snprintf(sgm_root, sizeof(sgm_root), "%s/%s", root, SGM_DIR_NAME);
+    if (!sgm_is_dir(sgm_root)) return;
+    walk_sgm_cards(sgm_root, "", idx, stale_rel_out);
+    if (stale_rel_out->count > 1) {
+        qsort(stale_rel_out->items, stale_rel_out->count, sizeof(char *), cmp_str_item);
+    }
+}
+
+bool prune_stale_sgm_cards(const char *root, const DirIndex *idx, size_t *removed_out) {
+    StrList stale;
+    strlist_init(&stale);
+    collect_stale_sgm_cards(root, idx, &stale);
+
+    char sgm_root[SGM_MAX_PATH + 32];
+    snprintf(sgm_root, sizeof(sgm_root), "%s/%s", root, SGM_DIR_NAME);
+
+    size_t removed = 0;
+    bool ok = true;
+    for (size_t i = 0; i < stale.count; i++) {
+        char card_p[SGM_MAX_PATH];
+        sgm_card_path(root, stale.items[i], card_p, sizeof(card_p));
+        if (unlink(card_p) == 0) {
+            removed++;
+            char dir_p[SGM_MAX_PATH];
+            sgm_dirname(card_p, dir_p, sizeof(dir_p));
+            while (dir_p[0] && strcmp(dir_p, sgm_root) != 0 &&
+                   strncmp(dir_p, sgm_root, strlen(sgm_root)) == 0) {
+                if (rmdir(dir_p) != 0) break;
+                char parent[SGM_MAX_PATH];
+                sgm_dirname(dir_p, parent, sizeof(parent));
+                if (strcmp(parent, dir_p) == 0) break;
+                snprintf(dir_p, sizeof(dir_p), "%s", parent);
+            }
+        } else {
+            ok = false;
+        }
+    }
+    if (removed_out) *removed_out = removed;
+    strlist_free(&stale);
+    return ok;
+}
+
+bool resolve_project_file(const char *root, const DirIndex *idx, const char *query,
                           char *out_rel, size_t out_sz, StrList *ambiguous) {
+    /* 0. Resolve relative to current working directory (or absolute path) inside root */
+    if (root && root[0]) {
+        char root_norm[SGM_MAX_PATH];
+        sgm_normalize_path(root, root_norm, sizeof(root_norm));
+
+        char abs_cand[SGM_MAX_PATH] = "";
+        if (query[0] == '/') {
+            sgm_normalize_path(query, abs_cand, sizeof(abs_cand));
+        } else {
+            char cwd[SGM_MAX_PATH];
+            if (getcwd(cwd, sizeof(cwd))) {
+                char joined[SGM_MAX_PATH * 2];
+                snprintf(joined, sizeof(joined), "%s/%s", cwd, query);
+                sgm_normalize_path(joined, abs_cand, sizeof(abs_cand));
+            }
+        }
+
+        if (abs_cand[0]) {
+            size_t rlen = strlen(root_norm);
+            const char *rel_cand = NULL;
+            if (rlen == 1 && root_norm[0] == '/' && abs_cand[0] == '/') {
+                rel_cand = abs_cand + 1;
+            } else if (strncmp(abs_cand, root_norm, rlen) == 0 && abs_cand[rlen] == '/') {
+                rel_cand = abs_cand + rlen + 1;
+            }
+            if (rel_cand && rel_cand[0]) {
+                for (size_t i = 0; i < idx->count; i++) {
+                    if (strcmp(idx->entries[i].rel_path, rel_cand) == 0) {
+                        snprintf(out_rel, out_sz, "%s", idx->entries[i].rel_path);
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+
     char clean[SGM_MAX_PATH];
     sgm_normalize_path(query, clean, sizeof(clean));
 

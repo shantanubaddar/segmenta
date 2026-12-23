@@ -1,7 +1,7 @@
 # Segmenta Card
 file: src/project.c
 lang: c
-hash: de265620c0e056fa
+hash: c3b5296ccc87e07a
 desc: 
 
 ## Imports
@@ -68,8 +68,33 @@ desc:
   params: const char *root, char *out, size_t out_sz
   returns: void
   desc: 
+- cmp_str_item
+  sig: static int cmp_str_item(const void *a, const void *b)
+  params: const void *a, const void *b
+  returns: static int
+  desc: 
+- dir_index_has_rel
+  sig: static bool dir_index_has_rel(const DirIndex *idx, const char *rel_path)
+  params: const DirIndex *idx, const char *rel_path
+  returns: static bool
+  desc: 
+- walk_sgm_cards
+  sig: static void walk_sgm_cards(const char *sgm_root, const char *rel_prefix, const DirIndex *idx, StrList *stale_out)
+  params: const char *sgm_root, const char *rel_prefix, const DirIndex *idx, StrList *stale_out
+  returns: static void
+  desc: 
+- collect_stale_sgm_cards
+  sig: void collect_stale_sgm_cards(const char *root, const DirIndex *idx, StrList *stale_rel_out)
+  params: const char *root, const DirIndex *idx, StrList *stale_rel_out
+  returns: void
+  desc: 
+- prune_stale_sgm_cards
+  sig: bool prune_stale_sgm_cards(const char *root, const DirIndex *idx, size_t *removed_out)
+  params: const char *root, const DirIndex *idx, size_t *removed_out
+  returns: bool
+  desc: 
 - resolve_project_file
-  sig: bool resolve_project_file(const DirIndex *idx, const char *query, char *out_rel, size_t out_sz, StrList *ambiguous)
-  params: const DirIndex *idx, const char *query, char *out_rel, size_t out_sz, StrList *ambiguous
+  sig: bool resolve_project_file(const char *root, const DirIndex *idx, const char *query, char *out_rel, size_t out_sz, StrList *ambiguous)
+  params: const char *root, const DirIndex *idx, const char *query, char *out_rel, size_t out_sz, StrList *ambiguous
   returns: bool
   desc: 

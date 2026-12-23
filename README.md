@@ -43,7 +43,7 @@ make test
 | --- | --- |
 | `segmenta initialise` | Creates `segmenta_contents/directory.sgm` listing all tracked source files. |
 | `segmenta list` | Prints `directory.sgm`. |
-| `segmenta annotate [project\|file] [--all]` | Generates or updates `.sgm` cards while preserving your notes. |
+| `segmenta annotate [<project>\|<file>] [--all]` | Generates or updates `.sgm` cards while preserving your notes. |
 | `segmenta describe <file>` | Prints the `.sgm` card for `<file>` (also works as `segmenta <file> describe`). |
 | `segmenta describe --write <file> "<desc>"` | Sets the file-level description on `<file>`'s card. |
 | `segmenta describe --write <file> <sym> "<desc>"` | Sets the description for a function or type on `<file>`'s card. |

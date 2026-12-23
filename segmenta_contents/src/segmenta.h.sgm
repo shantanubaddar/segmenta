@@ -1,7 +1,7 @@
 # Segmenta Card
 file: src/segmenta.h
 lang: c
-hash: baceaedea8f3ebaa
+hash: dd101ce213f1f793
 desc: 
 
 ## Imports
@@ -271,8 +271,18 @@ desc:
   returns: void
   desc: 
 - resolve_project_file
-  sig: bool resolve_project_file(const DirIndex *idx, const char *query, char *out_rel, size_t out_sz, StrList *ambiguous)
-  params: const DirIndex *idx, const char *query, char *out_rel, size_t out_sz, StrList *ambiguous
+  sig: bool resolve_project_file(const char *root, const DirIndex *idx, const char *query, char *out_rel, size_t out_sz, StrList *ambiguous)
+  params: const char *root, const DirIndex *idx, const char *query, char *out_rel, size_t out_sz, StrList *ambiguous
+  returns: bool
+  desc: 
+- collect_stale_sgm_cards
+  sig: void collect_stale_sgm_cards(const char *root, const DirIndex *idx, StrList *stale_rel_out)
+  params: const char *root, const DirIndex *idx, StrList *stale_rel_out
+  returns: void
+  desc: 
+- prune_stale_sgm_cards
+  sig: bool prune_stale_sgm_cards(const char *root, const DirIndex *idx, size_t *removed_out)
+  params: const char *root, const DirIndex *idx, size_t *removed_out
   returns: bool
   desc: 
 - write_dir_index

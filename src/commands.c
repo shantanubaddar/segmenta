@@ -70,28 +70,29 @@ int cmd_list(void) {
 
 int cmd_annotate(const char *target, bool force_all) {
     char root[SGM_MAX_PATH];
+    bool newly_init = false;
     if (!find_project_root(root, sizeof(root))) {
         /* Allow running annotate directly in a fresh project root */
-        if (cmd_initialise() != 0) return 1;
-        if (!find_project_root(root, sizeof(root))) return 1;
+        if (!getcwd(root, sizeof(root))) {
+            perror("segmenta: getcwd");
+            return 1;
+        }
+        newly_init = true;
     }
 
     DirIndex idx;
     dir_index_init(&idx, sgm_basename(root));
     scan_project_files(root, &idx);
-    if (!write_dir_index(root, &idx)) {
-        fprintf(stderr, "segmenta: failed to update %s/%s\n", SGM_DIR_NAME, SGM_INDEX_NAME);
-        dir_index_free(&idx);
-        return 1;
-    }
 
-    /* Determine whether `target` names the project or a single file */
+    /* Validate `target` before creating segmenta_contents/ on disk */
     char single_file[SGM_MAX_PATH] = "";
-    if (target && target[0] && strcmp(target, idx.project_name) != 0 &&
+    if (target && target[0] &&
+        strcmp(target, idx.project_name) != 0 &&
+        strcmp(target, "project") != 0 &&
         strcmp(target, ".") != 0) {
         StrList amb;
         strlist_init(&amb);
-        if (!resolve_project_file(&idx, target, single_file, sizeof(single_file), &amb)) {
+        if (!resolve_project_file(root, &idx, target, single_file, sizeof(single_file), &amb)) {
             if (amb.count > 0) print_ambiguous(target, &amb);
             else fprintf(stderr, "segmenta: '%s' is not the project name ('%s') or an indexed file.\n",
                          target, idx.project_name);
@@ -100,6 +101,22 @@ int cmd_annotate(const char *target, bool force_all) {
             return 1;
         }
         strlist_free(&amb);
+    }
+
+    if (newly_init) {
+        char dir_path[SGM_MAX_PATH + 32];
+        snprintf(dir_path, sizeof(dir_path), "%s/%s", root, SGM_DIR_NAME);
+        if (!sgm_mkdir_p(dir_path) || !write_dir_index(root, &idx)) {
+            fprintf(stderr, "segmenta: failed to write %s/%s\n", SGM_DIR_NAME, SGM_INDEX_NAME);
+            dir_index_free(&idx);
+            return 1;
+        }
+        printf("Initialised segmenta for '%s' (%zu code files indexed in %s/%s).\n",
+               idx.project_name, idx.count, SGM_DIR_NAME, SGM_INDEX_NAME);
+    } else if (!write_dir_index(root, &idx)) {
+        fprintf(stderr, "segmenta: failed to update %s/%s\n", SGM_DIR_NAME, SGM_INDEX_NAME);
+        dir_index_free(&idx);
+        return 1;
     }
 
     StrList git_dirty;
@@ -121,7 +138,16 @@ int cmd_annotate(const char *target, bool force_all) {
                 card_clone(&cards[i], &old_cards[i]);
                 should_write[i] = true;
             } else {
+                /* Parse unannotated sibling in memory (without writing its card)
+                 * so single-file annotate still computes accurate `Used By`. */
                 card_init(&cards[i], e->rel_path, e->lang);
+                char sib_full[SGM_MAX_PATH * 2];
+                snprintf(sib_full, sizeof(sib_full), "%s/%s", root, e->rel_path);
+                char *sib_src = sgm_read_file(sib_full, NULL);
+                if (sib_src) {
+                    parse_source_for_card(sib_src, &cards[i]);
+                    free(sib_src);
+                }
                 should_write[i] = false;
             }
             continue;
@@ -168,8 +194,18 @@ int cmd_annotate(const char *target, bool force_all) {
         }
     }
 
-    printf("Annotated '%s': %zu updated, %zu unchanged (%zu total files).\n",
-           idx.project_name, updated, unchanged, idx.count);
+    size_t stale_removed = 0;
+    if (!single_file[0]) {
+        prune_stale_sgm_cards(root, &idx, &stale_removed);
+    }
+
+    if (stale_removed > 0) {
+        printf("Annotated '%s': %zu updated, %zu unchanged, %zu stale removed (%zu total files).\n",
+               idx.project_name, updated, unchanged, stale_removed, idx.count);
+    } else {
+        printf("Annotated '%s': %zu updated, %zu unchanged (%zu total files).\n",
+               idx.project_name, updated, unchanged, idx.count);
+    }
 
     for (size_t i = 0; i < idx.count; i++) {
         card_free(&cards[i]);
@@ -197,7 +233,7 @@ int cmd_describe_read(const char *query) {
     char rel[SGM_MAX_PATH];
     StrList amb;
     strlist_init(&amb);
-    if (!resolve_project_file(&idx, query, rel, sizeof(rel), &amb)) {
+    if (!resolve_project_file(root, &idx, query, rel, sizeof(rel), &amb)) {
         if (amb.count > 0) print_ambiguous(query, &amb);
         else fprintf(stderr, "segmenta: file '%s' not found in project.\n", query);
         strlist_free(&amb);
@@ -233,7 +269,7 @@ int cmd_describe_write(const char *query, const char *symbol, const char *desc) 
     char rel[SGM_MAX_PATH];
     StrList amb;
     strlist_init(&amb);
-    if (!resolve_project_file(&idx, query, rel, sizeof(rel), &amb)) {
+    if (!resolve_project_file(root, &idx, query, rel, sizeof(rel), &amb)) {
         if (amb.count > 0) print_ambiguous(query, &amb);
         else fprintf(stderr, "segmenta: file '%s' not found in project.\n", query);
         strlist_free(&amb);
@@ -306,9 +342,11 @@ int cmd_find(const char *symbol) {
     }
 
     size_t hits = 0;
+    size_t cards_read = 0;
     for (size_t i = 0; i < idx.count; i++) {
         SgmCard card;
         if (!read_sgm_card(root, idx.entries[i].rel_path, &card)) continue;
+        cards_read++;
 
         for (size_t t = 0; t < card.type_count; t++) {
             if (sgm_str_icontains(card.types[t].name, symbol)) {
@@ -341,6 +379,12 @@ int cmd_find(const char *symbol) {
             }
         }
         card_free(&card);
+    }
+
+    if (idx.count > 0 && cards_read == 0) {
+        fprintf(stderr, "segmenta: no .sgm cards generated yet. Run `segmenta annotate` first.\n");
+        dir_index_free(&idx);
+        return 1;
     }
 
     if (hits == 0) {
@@ -391,8 +435,21 @@ int cmd_status(void) {
         card_free(&card);
     }
 
-    printf("Project '%s': %zu fresh, %zu stale, %zu missing (%zu total).\n",
-           idx.project_name, fresh, stale, missing, idx.count);
+    StrList orphaned;
+    strlist_init(&orphaned);
+    collect_stale_sgm_cards(root, &idx, &orphaned);
+    for (size_t i = 0; i < orphaned.count; i++) {
+        printf("  [orphaned] %s (source removed)\n", orphaned.items[i]);
+    }
+
+    if (orphaned.count > 0) {
+        printf("Project '%s': %zu fresh, %zu stale, %zu missing, %zu orphaned (%zu total).\n",
+               idx.project_name, fresh, stale, missing, orphaned.count, idx.count);
+    } else {
+        printf("Project '%s': %zu fresh, %zu stale, %zu missing (%zu total).\n",
+               idx.project_name, fresh, stale, missing, idx.count);
+    }
+    strlist_free(&orphaned);
     strlist_free(&git_dirty);
     dir_index_free(&idx);
     return 0;

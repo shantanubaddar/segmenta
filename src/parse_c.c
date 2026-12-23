@@ -17,12 +17,35 @@ static bool is_c_control_word(const char *w) {
     static const char *const KW[] = {
         "if", "for", "while", "switch", "return", "sizeof", "else",
         "do", "goto", "typedef", "struct", "enum", "union", "case",
-        "__attribute__", "static_assert", "_Static_assert"
+        "__attribute__", "__attribute", "__declspec", "alignas", "_Alignas",
+        "_Noreturn", "typeof", "__typeof__", "_Generic",
+        "static_assert", "_Static_assert"
     };
     for (size_t i = 0; i < sizeof(KW) / sizeof(KW[0]); i++) {
         if (strcmp(w, KW[i]) == 0) return true;
     }
     return false;
+}
+
+static bool is_c_paren_attr_kw(const char *s, size_t len) {
+    return (len == 13 && strncmp(s, "__attribute__", 13) == 0) ||
+           (len == 11 && strncmp(s, "__attribute", 11) == 0) ||
+           (len == 10 && strncmp(s, "__declspec", 10) == 0) ||
+           (len == 7  && strncmp(s, "alignas", 7) == 0) ||
+           (len == 8  && strncmp(s, "_Alignas", 8) == 0);
+}
+
+/* Return true if src[i] is a C23 numeric digit separator (e.g. 1'000, 0xFF'FF). */
+static bool is_c_digit_sep(const char *src, size_t i, size_t n) {
+    if (src[i] != '\'' || i == 0 || i + 1 >= n) return false;
+    if (!isalnum((unsigned char)src[i - 1]) || !isalnum((unsigned char)src[i + 1]))
+        return false;
+    size_t k = i;
+    while (k > 0 && (isalnum((unsigned char)src[k - 1]) ||
+                     src[k - 1] == '_' || src[k - 1] == '\'')) {
+        k--;
+    }
+    return isdigit((unsigned char)src[k]) != 0;
 }
 
 /* Strip C comments while keeping strings and preprocessor directives intact. */
@@ -51,6 +74,11 @@ static char *strip_c_comments_only(const char *src) {
             continue;
         }
         if (src[i] == '"' || src[i] == '\'') {
+            if (is_c_digit_sep(src, i, n)) {
+                out[i] = src[i];
+                i++;
+                continue;
+            }
             char q = src[i];
             out[i] = src[i];
             i++;
@@ -145,9 +173,22 @@ static char *strip_c_noise(const char *src) {
             continue;
         }
         if (src[i] == '"' || src[i] == '\'') {
+            if (is_c_digit_sep(src, i, n)) {
+                out[i] = src[i];
+                i++;
+                line_start = false;
+                continue;
+            }
             char q = src[i];
             out[i++] = ' ';
+            line_start = false;
             while (i < n) {
+                if (src[i] == '\\' && i + 2 < n && src[i + 1] == '\r' && src[i + 2] == '\n') {
+                    out[i++] = ' ';
+                    out[i++] = ' ';
+                    out[i++] = '\n';
+                    continue;
+                }
                 if (src[i] == '\\' && i + 1 < n) {
                     out[i++] = ' ';
                     out[i] = (src[i] == '\n') ? '\n' : ' ';
@@ -155,14 +196,22 @@ static char *strip_c_noise(const char *src) {
                     continue;
                 }
                 char c = src[i];
-                out[i++] = (c == '\n') ? '\n' : ' ';
+                if (c == '\n') {
+                    out[i++] = '\n';
+                    line_start = true;
+                    break;
+                }
+                out[i++] = ' ';
                 if (c == q) break;
             }
-            line_start = false;
             continue;
         }
         if (line_start && src[i] == '#') {
             while (i < n) {
+                if (src[i] == '/' && i + 1 < n && src[i + 1] == '/') {
+                    while (i < n && src[i] != '\n') out[i++] = ' ';
+                    break;
+                }
                 if (src[i] == '/' && i + 1 < n && src[i + 1] == '*') {
                     out[i++] = ' ';
                     out[i++] = ' ';
@@ -174,6 +223,29 @@ static char *strip_c_noise(const char *src) {
                         }
                         out[i] = (src[i] == '\n') ? '\n' : ' ';
                         i++;
+                    }
+                    continue;
+                }
+                if ((src[i] == '"' || src[i] == '\'') && !is_c_digit_sep(src, i, n)) {
+                    char q = src[i];
+                    out[i++] = ' ';
+                    while (i < n) {
+                        if (src[i] == '\\' && i + 2 < n && src[i + 1] == '\r' && src[i + 2] == '\n') {
+                            out[i++] = ' ';
+                            out[i++] = ' ';
+                            out[i++] = '\n';
+                            continue;
+                        }
+                        if (src[i] == '\\' && i + 1 < n) {
+                            out[i++] = ' ';
+                            out[i] = (src[i] == '\n') ? '\n' : ' ';
+                            i++;
+                            continue;
+                        }
+                        if (src[i] == '\n') break;
+                        char c = src[i];
+                        out[i++] = ' ';
+                        if (c == q) break;
                     }
                     continue;
                 }
@@ -267,11 +339,77 @@ static bool match_c_kw(const char *s, size_t i, size_t end, const char *kw) {
            (i + l == end || !is_ident_char(s[i + l]));
 }
 
+static void skip_c_ws_and_attrs(const char *s, size_t *pos, size_t end) {
+    size_t i = *pos;
+    for (;;) {
+        while (i < end && isspace((unsigned char)s[i])) i++;
+        if (i + 1 < end && s[i] == '[' && s[i + 1] == '[') {
+            size_t close = find_matching_delim(s, i, end, '[', ']');
+            if (close >= end) break;
+            i = close + 1;
+            continue;
+        }
+        if (i < end && is_ident_start(s[i])) {
+            size_t id0 = i;
+            size_t k = i;
+            while (k < end && is_ident_char(s[k])) k++;
+            if (is_c_paren_attr_kw(s + id0, k - id0)) {
+                while (k < end && isspace((unsigned char)s[k])) k++;
+                if (k < end && s[k] == '(') {
+                    size_t close = find_matching_delim(s, k, end, '(', ')');
+                    if (close < end) {
+                        i = close + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        break;
+    }
+    *pos = i;
+}
+
+static char *strip_c_attrs(const char *s, size_t len) {
+    char *out = sgm_xmalloc(len + 1);
+    size_t i = 0;
+    size_t w = 0;
+    while (i < len) {
+        if (i + 1 < len && s[i] == '[' && s[i + 1] == '[') {
+            size_t close = find_matching_delim(s, i, len, '[', ']');
+            if (close < len) {
+                out[w++] = ' ';
+                i = close + 1;
+                continue;
+            }
+        }
+        if (is_ident_start(s[i]) && (i == 0 || !is_ident_char(s[i - 1]))) {
+            size_t k = i;
+            while (k < len && is_ident_char(s[k])) k++;
+            if (is_c_paren_attr_kw(s + i, k - i)) {
+                size_t p = k;
+                while (p < len && isspace((unsigned char)s[p])) p++;
+                if (p < len && s[p] == '(') {
+                    size_t close = find_matching_delim(s, p, len, '(', ')');
+                    if (close < len) {
+                        out[w++] = ' ';
+                        i = close + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        out[w++] = s[i++];
+    }
+    out[w] = '\0';
+    return out;
+}
+
 static void parse_c_type_decl(const char *s, size_t *pos, size_t end, SgmCard *card) {
     size_t i = *pos;
     bool is_typedef = false;
 
     for (;;) {
+        skip_c_ws_and_attrs(s, &i, end);
         if (match_c_kw(s, i, end, "typedef")) {
             is_typedef = true;
             i += 7;
@@ -286,7 +424,6 @@ static void parse_c_type_decl(const char *s, size_t *pos, size_t end, SgmCard *c
         } else {
             break;
         }
-        while (i < end && isspace((unsigned char)s[i])) i++;
     }
 
     const char *kind = NULL;
@@ -295,7 +432,7 @@ static void parse_c_type_decl(const char *s, size_t *pos, size_t end, SgmCard *c
     else if (match_c_kw(s, i, end, "union")) { kind = "union"; i += 5; }
     if (!kind) return;
 
-    while (i < end && isspace((unsigned char)s[i])) i++;
+    skip_c_ws_and_attrs(s, &i, end);
     char tag[128] = "";
     if (i < end && is_ident_start(s[i])) {
         size_t t0 = i;
@@ -304,7 +441,7 @@ static void parse_c_type_decl(const char *s, size_t *pos, size_t end, SgmCard *c
         if (tl >= sizeof(tag)) tl = sizeof(tag) - 1;
         memcpy(tag, s + t0, tl);
         tag[tl] = '\0';
-        while (i < end && isspace((unsigned char)s[i])) i++;
+        skip_c_ws_and_attrs(s, &i, end);
     }
 
     if (i >= end || s[i] != '{') return;
@@ -313,7 +450,7 @@ static void parse_c_type_decl(const char *s, size_t *pos, size_t end, SgmCard *c
 
     char *values = summarize_c_body(s + i + 1, close - (i + 1), strcmp(kind, "enum") == 0);
     size_t after = close + 1;
-    while (after < end && isspace((unsigned char)s[after])) after++;
+    skip_c_ws_and_attrs(s, &after, end);
 
     char alias[128] = "";
     if (is_typedef && after < end && is_ident_start(s[after])) {
@@ -348,13 +485,12 @@ static bool c_trailing_is_func_suffix(const char *s, size_t start, size_t end) {
             k = close + 1;
             continue;
         }
-        /* GCC/Clang __attribute__((...)) or trailing qualifier identifier */
+        /* GCC/Clang/MSVC attribute or trailing qualifier identifier */
         if (is_ident_start(s[k])) {
             size_t id0 = k;
             while (k < end && is_ident_char(s[k])) k++;
             size_t idlen = k - id0;
-            bool is_attr = (idlen == 13 && strncmp(s + id0, "__attribute__", 13) == 0) ||
-                           (idlen == 11 && strncmp(s + id0, "__attribute", 11) == 0);
+            bool is_attr = is_c_paren_attr_kw(s + id0, idlen);
             while (k < end && isspace((unsigned char)s[k])) k++;
             if (is_attr && k < end && s[k] == '(') {
                 size_t close = find_matching_delim(s, k, end, '(', ')');
@@ -384,7 +520,7 @@ static void try_parse_c_func(const char *s, size_t stmt_start, size_t open_paren
         return;
     }
 
-    char *ret_raw = sgm_strndup(s + stmt_start, name_start - stmt_start);
+    char *ret_raw = strip_c_attrs(s + stmt_start, name_start - stmt_start);
     char *ret = sgm_collapse_ws(ret_raw);
     free(ret_raw);
     if (!ret[0] || strstr(ret, "typedef") || strchr(ret, '=')) {
@@ -449,15 +585,21 @@ static void parse_c_scope(const char *clean, size_t start, size_t end, SgmCard *
             }
         }
 
-        /* Check for [typedef|static|extern|const|volatile] struct|enum|union */
-        if (match_c_kw(clean, i, end, "typedef") ||
+        /* Check for [attrs|typedef|static|extern|const|volatile] struct|enum|union */
+        if ((i + 1 < end && clean[i] == '[' && clean[i + 1] == '[') ||
+            match_c_kw(clean, i, end, "typedef") ||
             match_c_kw(clean, i, end, "static") ||
             match_c_kw(clean, i, end, "extern") ||
             match_c_kw(clean, i, end, "const") ||
             match_c_kw(clean, i, end, "volatile") ||
             match_c_kw(clean, i, end, "struct") ||
             match_c_kw(clean, i, end, "enum") ||
-            match_c_kw(clean, i, end, "union")) {
+            match_c_kw(clean, i, end, "union") ||
+            match_c_kw(clean, i, end, "__attribute__") ||
+            match_c_kw(clean, i, end, "__attribute") ||
+            match_c_kw(clean, i, end, "__declspec") ||
+            match_c_kw(clean, i, end, "alignas") ||
+            match_c_kw(clean, i, end, "_Alignas")) {
             size_t before = i;
             parse_c_type_decl(clean, &i, end, card);
             if (i != before) continue;
@@ -467,9 +609,20 @@ static void parse_c_scope(const char *clean, size_t start, size_t end, SgmCard *
         size_t paren_open = 0, paren_close = 0;
         bool has_paren = false;
         while (i < end) {
+            if (i + 1 < end && clean[i] == '[' && clean[i + 1] == '[') {
+                size_t close = find_matching_delim(clean, i, end, '[', ']');
+                i = (close < end) ? close + 1 : end;
+                continue;
+            }
             if (clean[i] == '(') {
                 size_t close = find_matching_delim(clean, i, end, '(', ')');
-                if (!has_paren) {
+                size_t p = i;
+                while (p > stmt_start && isspace((unsigned char)clean[p - 1])) p--;
+                size_t id_end = p;
+                while (p > stmt_start && is_ident_char(clean[p - 1])) p--;
+                bool is_attr_paren = (id_end > p && is_ident_start(clean[p]) &&
+                                      is_c_paren_attr_kw(clean + p, id_end - p));
+                if (!has_paren && !is_attr_paren) {
                     paren_open = i;
                     paren_close = close;
                     has_paren = true;

@@ -195,9 +195,11 @@ bool read_sgm_card(const char *root, const char *rel_path, SgmCard *out) {
                 out->lang = lang_from_str(p + 6);
             } else if (strncmp(p, "hash: ", 6) == 0) {
                 snprintf(out->hash, sizeof(out->hash), "%.16s", p + 6);
-            } else if (strncmp(p, "desc: ", 6) == 0) {
+            } else if (strncmp(p, "desc:", 5) == 0) {
+                const char *val = p + 5;
+                if (*val == ' ') val++;
                 free(out->desc);
-                out->desc = sgm_strdup(p + 6);
+                out->desc = sgm_strdup(val);
             }
         } else if (sec == SEC_IMPORTS && strncmp(p, "- ", 2) == 0) {
             strlist_push_unique(&out->imports, p + 2);
@@ -216,9 +218,11 @@ bool read_sgm_card(const char *root, const char *rel_path, SgmCard *out) {
                 if (strncmp(p, "  values: ", 10) == 0) {
                     free(cur->values);
                     cur->values = sgm_strdup(p + 10);
-                } else if (strncmp(p, "  desc: ", 8) == 0) {
+                } else if (strncmp(p, "  desc:", 7) == 0) {
+                    const char *val = p + 7;
+                    if (*val == ' ') val++;
                     free(cur->desc);
-                    cur->desc = sgm_strdup(p + 8);
+                    cur->desc = sgm_strdup(val);
                 }
             }
         } else if (sec == SEC_FUNCS) {
@@ -242,9 +246,11 @@ bool read_sgm_card(const char *root, const char *rel_path, SgmCard *out) {
                 } else if (strncmp(p, "  returns: ", 11) == 0) {
                     free(cur->returns);
                     cur->returns = sgm_strdup(p + 11);
-                } else if (strncmp(p, "  desc: ", 8) == 0) {
+                } else if (strncmp(p, "  desc:", 7) == 0) {
+                    const char *val = p + 7;
+                    if (*val == ' ') val++;
                     free(cur->desc);
-                    cur->desc = sgm_strdup(p + 8);
+                    cur->desc = sgm_strdup(val);
                 }
             }
         } else if (sec == SEC_ORPHANS && strncmp(p, "- ", 2) == 0) {
@@ -300,16 +306,27 @@ void merge_preserved_notes(SgmCard *fresh, const SgmCard *old_card) {
         }
     }
 
-    /* 2. Exact-match old function descriptions (preserving owner::name distinction) */
-    for (size_t i = 0; i < old_card->func_count; i++) {
-        if (old_card->funcs[i].desc[0] == '\0') continue;
-        char old_key[512];
-        func_full_key(&old_card->funcs[i], old_key, sizeof(old_key));
-        for (size_t j = 0; j < fresh->func_count; j++) {
-            if (func_claimed[j]) continue;
-            char new_key[512];
-            func_full_key(&fresh->funcs[j], new_key, sizeof(new_key));
-            if (strcmp(new_key, old_key) == 0) {
+    /* 2. Match old function descriptions: first by exact owner::name + signature
+     *    (disambiguating multiple trait impls like From<A> vs From<B>), then by
+     *    owner::name + params, and finally by owner::name alone (when edited). */
+    for (int pass = 0; pass < 3; pass++) {
+        for (size_t i = 0; i < old_card->func_count; i++) {
+            if (old_func_matched[i] || old_card->funcs[i].desc[0] == '\0') continue;
+            char old_key[512];
+            func_full_key(&old_card->funcs[i], old_key, sizeof(old_key));
+            for (size_t j = 0; j < fresh->func_count; j++) {
+                if (func_claimed[j]) continue;
+                char new_key[512];
+                func_full_key(&fresh->funcs[j], new_key, sizeof(new_key));
+                if (strcmp(new_key, old_key) != 0) continue;
+                if (pass == 0 &&
+                    strcmp(fresh->funcs[j].signature, old_card->funcs[i].signature) != 0) {
+                    continue;
+                }
+                if (pass == 1 &&
+                    strcmp(fresh->funcs[j].params, old_card->funcs[i].params) != 0) {
+                    continue;
+                }
                 free(fresh->funcs[j].desc);
                 fresh->funcs[j].desc = sgm_strdup(old_card->funcs[i].desc);
                 func_claimed[j] = true;

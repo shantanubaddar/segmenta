@@ -1,7 +1,7 @@
 # Segmenta Card
 file: src/deps.c
 lang: c
-hash: 809c5f01dd861c4e
+hash: 2471ad5d9f0f2870
 desc: Resolves cross-file imports into reverse Used By lists
 
 ## Imports
@@ -38,9 +38,14 @@ desc: Resolves cross-file imports into reverse Used By lists
   params: SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *target
   returns: static void
   desc: 
-- resolve_rust_mod
-  sig: static void resolve_rust_mod(SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *mod_name)
+- resolve_rust_mod_in_dir
+  sig: static bool resolve_rust_mod_in_dir(SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *mod_name)
   params: SgmCard *cards, size_t count, size_t from_idx, const char *base_dir, const char *mod_name
+  returns: static bool
+  desc: 
+- resolve_rust_dir_self_card
+  sig: static void resolve_rust_dir_self_card(SgmCard *cards, size_t count, size_t from_idx, const char *mod_dir)
+  params: SgmCard *cards, size_t count, size_t from_idx, const char *mod_dir
   returns: static void
   desc: 
 - resolve_c_import
@@ -49,8 +54,18 @@ desc: Resolves cross-file imports into reverse Used By lists
   returns: static void
   desc: 
 - rust_crate_root_dir
-  sig: static void rust_crate_root_dir(const char *rel_path, char *out, size_t out_sz)
-  params: const char *rel_path, char *out, size_t out_sz
+  sig: static void rust_crate_root_dir(const SgmCard *cards, size_t count, const char *rel_path, char *out, size_t out_sz)
+  params: const SgmCard *cards, size_t count, const char *rel_path, char *out, size_t out_sz
+  returns: static void
+  desc: 
+- rust_own_mod_dir
+  sig: static void rust_own_mod_dir(const char *rel_path, const char *base_dir, char *out, size_t out_sz)
+  params: const char *rel_path, const char *base_dir, char *out, size_t out_sz
+  returns: static void
+  desc: 
+- resolve_rust_use_tail
+  sig: static void resolve_rust_use_tail(SgmCard *cards, size_t count, size_t from_idx, const char *mod_dir, const char *p)
+  params: SgmCard *cards, size_t count, size_t from_idx, const char *mod_dir, const char *p
   returns: static void
   desc: 
 - resolve_rust_import

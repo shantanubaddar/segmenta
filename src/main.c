@@ -9,7 +9,7 @@ static void print_usage(void) {
          "Usage:\n"
          "  segmenta initialise                              Initialise segmenta_contents/ and directory.sgm\n"
          "  segmenta list                                    Print directory.sgm\n"
-         "  segmenta annotate [project|file] [--all]         Generate/update .sgm cards (preserves notes)\n"
+         "  segmenta annotate [<project>|<file>] [--all]     Generate/update .sgm cards (preserves notes)\n"
          "  segmenta <file> describe                         Print the .sgm card for <file>\n"
          "  segmenta describe [--read] <file>                Print the .sgm card for <file>\n"
          "  segmenta describe --write <file> \"<desc>\"        Set file-level description\n"
@@ -68,7 +68,7 @@ int main(int argc, char **argv) {
                 target = argv[i];
             } else {
                 fprintf(stderr, "segmenta: unexpected extra argument '%s'.\n"
-                                "Usage: segmenta annotate [project|file] [--all]\n", argv[i]);
+                                "Usage: segmenta annotate [<project>|<file>] [--all]\n", argv[i]);
                 return 1;
             }
         }

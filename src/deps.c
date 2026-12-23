@@ -46,8 +46,8 @@ static void resolve_relative_or_suffix(SgmCard *cards, size_t count, size_t from
     add_dep_link(cards, count, from_idx, idx);
 }
 
-static void resolve_rust_mod(SgmCard *cards, size_t count, size_t from_idx,
-                             const char *base_dir, const char *mod_name) {
+static bool resolve_rust_mod_in_dir(SgmCard *cards, size_t count, size_t from_idx,
+                                    const char *base_dir, const char *mod_name) {
     char cand1[SGM_MAX_PATH], cand2[SGM_MAX_PATH];
     if (base_dir[0]) {
         snprintf(cand1, sizeof(cand1), "%s/%s.rs", base_dir, mod_name);
@@ -58,12 +58,35 @@ static void resolve_rust_mod(SgmCard *cards, size_t count, size_t from_idx,
     }
     int idx = find_card_exact(cards, count, cand1);
     if (idx < 0) idx = find_card_exact(cards, count, cand2);
-    if (idx < 0) {
-        char suf1[256], suf2[256];
-        snprintf(suf1, sizeof(suf1), "%s.rs", mod_name);
-        snprintf(suf2, sizeof(suf2), "%s/mod.rs", mod_name);
-        idx = find_card_by_suffix(cards, count, suf1);
-        if (idx < 0) idx = find_card_by_suffix(cards, count, suf2);
+    if (idx >= 0) {
+        add_dep_link(cards, count, from_idx, idx);
+        return true;
+    }
+    return false;
+}
+
+static void resolve_rust_dir_self_card(SgmCard *cards, size_t count, size_t from_idx,
+                                       const char *mod_dir) {
+    int idx = -1;
+    if (mod_dir[0]) {
+        char cand[SGM_MAX_PATH];
+        snprintf(cand, sizeof(cand), "%s.rs", mod_dir);
+        idx = find_card_exact(cards, count, cand);
+        if (idx < 0) {
+            snprintf(cand, sizeof(cand), "%s/mod.rs", mod_dir);
+            idx = find_card_exact(cards, count, cand);
+        }
+        if (idx < 0) {
+            snprintf(cand, sizeof(cand), "%s/lib.rs", mod_dir);
+            idx = find_card_exact(cards, count, cand);
+        }
+        if (idx < 0) {
+            snprintf(cand, sizeof(cand), "%s/main.rs", mod_dir);
+            idx = find_card_exact(cards, count, cand);
+        }
+    } else {
+        idx = find_card_exact(cards, count, "lib.rs");
+        if (idx < 0) idx = find_card_exact(cards, count, "main.rs");
     }
     add_dep_link(cards, count, from_idx, idx);
 }
@@ -78,7 +101,32 @@ static void resolve_c_import(SgmCard *cards, size_t count, size_t from_idx,
     free(hdr);
 }
 
-static void rust_crate_root_dir(const char *rel_path, char *out, size_t out_sz) {
+static void rust_crate_root_dir(const SgmCard *cards, size_t count,
+                                const char *rel_path, char *out, size_t out_sz) {
+    /* Walk upward looking for an explicit lib.rs or main.rs crate root */
+    char cur[SGM_MAX_PATH];
+    sgm_dirname(rel_path, cur, sizeof(cur));
+    for (;;) {
+        char lib_cand[SGM_MAX_PATH + 16], main_cand[SGM_MAX_PATH + 16];
+        if (cur[0]) {
+            snprintf(lib_cand, sizeof(lib_cand), "%s/lib.rs", cur);
+            snprintf(main_cand, sizeof(main_cand), "%s/main.rs", cur);
+        } else {
+            snprintf(lib_cand, sizeof(lib_cand), "lib.rs");
+            snprintf(main_cand, sizeof(main_cand), "main.rs");
+        }
+        if (find_card_exact(cards, count, lib_cand) >= 0 ||
+            find_card_exact(cards, count, main_cand) >= 0) {
+            snprintf(out, out_sz, "%s", cur);
+            return;
+        }
+        if (!cur[0]) break;
+        char parent[SGM_MAX_PATH];
+        sgm_dirname(cur, parent, sizeof(parent));
+        if (strcmp(parent, cur) == 0) break;
+        snprintf(cur, sizeof(cur), "%s", parent);
+    }
+
     if (strncmp(rel_path, "src/", 4) == 0) {
         snprintf(out, out_sz, "src");
         return;
@@ -94,9 +142,81 @@ static void rust_crate_root_dir(const char *rel_path, char *out, size_t out_sz) 
     out[0] = '\0';
 }
 
+/* Directory where child submodules of `rel_path` live (`self::<child>`). */
+static void rust_own_mod_dir(const char *rel_path, const char *base_dir,
+                             char *out, size_t out_sz) {
+    const char *bname = sgm_basename(rel_path);
+    if (strcmp(bname, "lib.rs") == 0 || strcmp(bname, "main.rs") == 0 ||
+        strcmp(bname, "mod.rs") == 0 || !sgm_str_ends_with(rel_path, ".rs")) {
+        snprintf(out, out_sz, "%s", base_dir);
+        return;
+    }
+    size_t n = strlen(rel_path) - 3;
+    if (out_sz == 0) return;
+    if (n >= out_sz) n = out_sz - 1;
+    memcpy(out, rel_path, n);
+    out[n] = '\0';
+}
+
+static void resolve_rust_use_tail(SgmCard *cards, size_t count, size_t from_idx,
+                                  const char *mod_dir, const char *p) {
+    while (*p && isspace((unsigned char)*p)) p++;
+    if (*p == '{') {
+        p++;
+        int depth = 1;
+        while (*p && depth > 0) {
+            while (*p && (isspace((unsigned char)*p) || *p == ',')) p++;
+            if (*p == '}') break;
+            if (depth == 1 && (isalpha((unsigned char)*p) || *p == '_')) {
+                size_t i = 0;
+                while (p[i] && (isalnum((unsigned char)p[i]) || p[i] == '_')) i++;
+                char *mod = sgm_strndup(p, i);
+                if (strcmp(mod, "self") == 0) {
+                    resolve_rust_dir_self_card(cards, count, from_idx, mod_dir);
+                } else if (!resolve_rust_mod_in_dir(cards, count, from_idx, mod_dir, mod)) {
+                    resolve_rust_dir_self_card(cards, count, from_idx, mod_dir);
+                }
+                free(mod);
+                p += i;
+            } else if (depth == 1 && *p == '*') {
+                resolve_rust_dir_self_card(cards, count, from_idx, mod_dir);
+                p++;
+            }
+            while (*p && !(depth == 1 && (*p == ',' || *p == '}'))) {
+                if (*p == '{') depth++;
+                else if (*p == '}') {
+                    depth--;
+                    if (depth == 0) break;
+                }
+                p++;
+            }
+        }
+        return;
+    }
+
+    if (*p == '*') {
+        resolve_rust_dir_self_card(cards, count, from_idx, mod_dir);
+        return;
+    }
+
+    size_t i = 0;
+    while (p[i] && (isalnum((unsigned char)p[i]) || p[i] == '_')) i++;
+    if (i > 0) {
+        char *mod = sgm_strndup(p, i);
+        if (strcmp(mod, "self") == 0 ||
+            !resolve_rust_mod_in_dir(cards, count, from_idx, mod_dir, mod)) {
+            resolve_rust_dir_self_card(cards, count, from_idx, mod_dir);
+        }
+        free(mod);
+    }
+}
+
 static void resolve_rust_import(SgmCard *cards, size_t count, size_t from_idx,
                                 const char *base_dir, const char *imp) {
-    /* mod name (relative/path.rs) */
+    char own_dir[SGM_MAX_PATH];
+    rust_own_mod_dir(cards[from_idx].rel_path, base_dir, own_dir, sizeof(own_dir));
+
+    /* mod name; or mod name (relative/path.rs) */
     if (strncmp(imp, "mod ", 4) == 0) {
         const char *lp = strchr(imp + 4, '(');
         const char *rp = lp ? strrchr(lp + 1, ')') : NULL;
@@ -106,44 +226,10 @@ static void resolve_rust_import(SgmCard *cards, size_t count, size_t from_idx,
             free(path);
         } else {
             const char *mod_name = imp + 4;
-            /* Also support Rust 2018 submodule layout: foo.rs -> foo/bar.rs */
-            const char *bname = sgm_basename(cards[from_idx].rel_path);
-            if (strcmp(bname, "lib.rs") != 0 && strcmp(bname, "main.rs") != 0 &&
-                strcmp(bname, "mod.rs") != 0 && sgm_str_ends_with(bname, ".rs")) {
-                size_t stem_len = strlen(bname) - 3;
-                char *stem = sgm_strndup(bname, stem_len);
-                StrBuf sub_dir, cand1, cand2;
-                sb_init(&sub_dir);
-                if (base_dir[0]) {
-                    sb_append(&sub_dir, base_dir);
-                    sb_append(&sub_dir, "/");
-                }
-                sb_append(&sub_dir, stem);
-                free(stem);
-
-                sb_init(&cand1);
-                sb_append(&cand1, sub_dir.buf);
-                sb_append(&cand1, "/");
-                sb_append(&cand1, mod_name);
-                sb_append(&cand1, ".rs");
-
-                sb_init(&cand2);
-                sb_append(&cand2, sub_dir.buf);
-                sb_append(&cand2, "/");
-                sb_append(&cand2, mod_name);
-                sb_append(&cand2, "/mod.rs");
-
-                int idx = find_card_exact(cards, count, cand1.buf);
-                if (idx < 0) idx = find_card_exact(cards, count, cand2.buf);
-                sb_free(&sub_dir);
-                sb_free(&cand1);
-                sb_free(&cand2);
-                if (idx >= 0) {
-                    add_dep_link(cards, count, from_idx, idx);
-                    return;
-                }
+            if (!resolve_rust_mod_in_dir(cards, count, from_idx, own_dir, mod_name) &&
+                strcmp(own_dir, base_dir) != 0) {
+                resolve_rust_mod_in_dir(cards, count, from_idx, base_dir, mod_name);
             }
-            resolve_rust_mod(cards, count, from_idx, base_dir, mod_name);
         }
         return;
     }
@@ -151,58 +237,31 @@ static void resolve_rust_import(SgmCard *cards, size_t count, size_t from_idx,
     /* crate::module::... or crate::{mod1, mod2::Item} */
     if (strncmp(imp, "crate::", 7) == 0) {
         char crate_root[SGM_MAX_PATH];
-        rust_crate_root_dir(cards[from_idx].rel_path, crate_root, sizeof(crate_root));
-        const char *p = imp + 7;
-        if (*p == '{') {
-            p++;
-            int depth = 1;
-            while (*p && depth > 0) {
-                while (*p && (isspace((unsigned char)*p) || *p == ',')) p++;
-                if (*p == '}') break;
-                if (depth == 1 && (isalpha((unsigned char)*p) || *p == '_')) {
-                    size_t i = 0;
-                    while (p[i] && (isalnum((unsigned char)p[i]) || p[i] == '_')) i++;
-                    char *mod = sgm_strndup(p, i);
-                    if (strcmp(mod, "self") != 0) {
-                        resolve_rust_mod(cards, count, from_idx, crate_root, mod);
-                    }
-                    free(mod);
-                    p += i;
-                }
-                while (*p && !(depth == 1 && (*p == ',' || *p == '}'))) {
-                    if (*p == '{') depth++;
-                    else if (*p == '}') {
-                        depth--;
-                        if (depth == 0) break;
-                    }
-                    p++;
-                }
-            }
-            return;
-        }
-        size_t i = 0;
-        while (p[i] && (isalnum((unsigned char)p[i]) || p[i] == '_')) i++;
-        if (i > 0) {
-            char *mod = sgm_strndup(p, i);
-            resolve_rust_mod(cards, count, from_idx, crate_root, mod);
-            free(mod);
-        }
+        rust_crate_root_dir(cards, count, cards[from_idx].rel_path,
+                            crate_root, sizeof(crate_root));
+        resolve_rust_use_tail(cards, count, from_idx, crate_root, imp + 7);
         return;
     }
 
-    /* super::sibling::... */
+    /* self::child::... or self::{a, b} */
+    if (strncmp(imp, "self::", 6) == 0) {
+        resolve_rust_use_tail(cards, count, from_idx, own_dir, imp + 6);
+        return;
+    }
+
+    /* super::... (including super::super::... and super::{a, b}) */
     if (strncmp(imp, "super::", 7) == 0) {
-        const char *p = imp + 7;
-        if (isalpha((unsigned char)*p) || *p == '_') {
-            size_t i = 0;
-            while (p[i] && (isalnum((unsigned char)p[i]) || p[i] == '_')) i++;
-            char *mod = sgm_strndup(p, i);
+        char target_dir[SGM_MAX_PATH];
+        snprintf(target_dir, sizeof(target_dir), "%s", own_dir);
+        const char *p = imp;
+        while (strncmp(p, "super::", 7) == 0) {
+            if (!target_dir[0]) return;
             char parent[SGM_MAX_PATH];
-            sgm_dirname(base_dir, parent, sizeof(parent));
-            resolve_rust_mod(cards, count, from_idx, base_dir, mod);
-            if (parent[0]) resolve_rust_mod(cards, count, from_idx, parent, mod);
-            free(mod);
+            sgm_dirname(target_dir, parent, sizeof(parent));
+            snprintf(target_dir, sizeof(target_dir), "%s", parent);
+            p += 7;
         }
+        resolve_rust_use_tail(cards, count, from_idx, target_dir, p);
     }
 }
 

@@ -1,7 +1,7 @@
 # Segmenta Card
 file: src/parse_rust.c
 lang: c
-hash: 4c529a725c89ed1d
+hash: 99f97e539dd73549
 desc: 
 
 ## Imports
@@ -52,6 +52,11 @@ desc:
   sig: static bool match_kw(const char *s, size_t i, const char *kw)
   params: const char *s, size_t i, const char *kw
   returns: static bool
+  desc: 
+- rs_scan_header_end
+  sig: static size_t rs_scan_header_end(const char *s, size_t i, size_t end, bool stop_at_tuple_paren)
+  params: const char *s, size_t i, size_t end, bool stop_at_tuple_paren
+  returns: static size_t
   desc: 
 - find_rs_kw
   sig: static char * find_rs_kw(char *s, const char *kw)

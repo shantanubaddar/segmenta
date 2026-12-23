@@ -135,8 +135,10 @@ void scan_project_files(const char *root, DirIndex *idx);
 bool git_collect_dirty_files(const char *root, StrList *dirty_out);
 void sgm_card_path(const char *root, const char *rel_path, char *out, size_t out_sz);
 void sgm_index_path(const char *root, char *out, size_t out_sz);
-bool resolve_project_file(const DirIndex *idx, const char *query,
+bool resolve_project_file(const char *root, const DirIndex *idx, const char *query,
                           char *out_rel, size_t out_sz, StrList *ambiguous);
+void collect_stale_sgm_cards(const char *root, const DirIndex *idx, StrList *stale_rel_out);
+bool prune_stale_sgm_cards(const char *root, const DirIndex *idx, size_t *removed_out);
 
 /* sgm_io.c */
 bool write_dir_index(const char *root, const DirIndex *idx);

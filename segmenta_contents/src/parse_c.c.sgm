@@ -1,7 +1,7 @@
 # Segmenta Card
 file: src/parse_c.c
 lang: c
-hash: cdc8a9c6094b5838
+hash: 92ef71bc8a4d9cd5
 desc: 
 
 ## Imports
@@ -33,6 +33,16 @@ desc:
   params: const char *w
   returns: static bool
   desc: 
+- is_c_paren_attr_kw
+  sig: static bool is_c_paren_attr_kw(const char *s, size_t len)
+  params: const char *s, size_t len
+  returns: static bool
+  desc: 
+- is_c_digit_sep
+  sig: static bool is_c_digit_sep(const char *src, size_t i, size_t n)
+  params: const char *src, size_t i, size_t n
+  returns: static bool
+  desc: 
 - strip_c_comments_only
   sig: static char * strip_c_comments_only(const char *src)
   params: const char *src
@@ -62,6 +72,16 @@ desc:
   sig: static bool match_c_kw(const char *s, size_t i, size_t end, const char *kw)
   params: const char *s, size_t i, size_t end, const char *kw
   returns: static bool
+  desc: 
+- skip_c_ws_and_attrs
+  sig: static void skip_c_ws_and_attrs(const char *s, size_t *pos, size_t end)
+  params: const char *s, size_t *pos, size_t end
+  returns: static void
+  desc: 
+- strip_c_attrs
+  sig: static char * strip_c_attrs(const char *s, size_t len)
+  params: const char *s, size_t len
+  returns: static char *
   desc: 
 - parse_c_type_decl
   sig: static void parse_c_type_decl(const char *s, size_t *pos, size_t end, SgmCard *card)

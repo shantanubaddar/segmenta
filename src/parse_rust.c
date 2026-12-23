@@ -139,9 +139,17 @@ static size_t rs_match_delim_n(const char *s, size_t open_pos, size_t end,
                                char open_c, char close_c) {
     int depth = 0;
     for (size_t i = open_pos; i < end && s[i]; i++) {
-        if (open_c == '<' && close_c == '>' && s[i] == '>' &&
-            i > open_pos && (s[i - 1] == '-' || s[i - 1] == '=')) {
-            continue;
+        if (open_c == '<' && close_c == '>') {
+            if (s[i] == '>' && i > open_pos && (s[i - 1] == '-' || s[i - 1] == '=')) {
+                continue;
+            }
+            if (depth > 0 && (s[i] == '{' || s[i] == '(' || s[i] == '[')) {
+                char c_close = (s[i] == '{') ? '}' : (s[i] == '(') ? ')' : ']';
+                size_t inner = rs_match_delim_n(s, i, end, s[i], c_close);
+                if (inner >= end) return end;
+                i = inner;
+                continue;
+            }
         }
         if (s[i] == open_c) depth++;
         else if (s[i] == close_c) {
@@ -163,6 +171,38 @@ static void skip_ws(const char *s, size_t *i) {
 static bool match_kw(const char *s, size_t i, const char *kw) {
     size_t l = strlen(kw);
     return strncmp(s + i, kw, l) == 0 && !is_rs_ident_char(s[i + l]);
+}
+
+/* Scan a Rust item header (struct/enum/trait/impl/fn return+where) until a
+ * top-level '{' or ';', skipping balanced <...>, [...], and (...) so '[T; N]'
+ * array semicolons or const-generic blocks do not terminate the header early. */
+static size_t rs_scan_header_end(const char *s, size_t i, size_t end, bool stop_at_tuple_paren) {
+    bool in_where = false;
+    while (i < end && s[i] != '{' && s[i] != ';') {
+        if (s[i] == '<') {
+            size_t gc = rs_match_delim_n(s, i, end, '<', '>');
+            i = (gc < end) ? gc + 1 : end;
+            continue;
+        }
+        if (s[i] == '[') {
+            size_t bc = rs_match_delim_n(s, i, end, '[', ']');
+            i = (bc < end) ? bc + 1 : end;
+            continue;
+        }
+        if (match_kw(s, i, "where") && (i == 0 || !is_rs_ident_char(s[i - 1]))) {
+            in_where = true;
+            i += 5;
+            continue;
+        }
+        if (s[i] == '(') {
+            if (stop_at_tuple_paren && !in_where) break;
+            size_t pc = rs_match_delim_n(s, i, end, '(', ')');
+            i = (pc < end) ? pc + 1 : end;
+            continue;
+        }
+        i++;
+    }
+    return i;
 }
 
 /* Find a top-level word-bounded Rust keyword (outside <...>, (...), [...], {...}). */
@@ -365,10 +405,23 @@ static void parse_rs_scope(const char *s, size_t start, size_t end,
             free(vraw);
             skip_ws(s, &i);
         }
+        bool saw_extern = false;
         while (i < end && (match_kw(s, i, "async") || match_kw(s, i, "unsafe") ||
-               match_kw(s, i, "const") || match_kw(s, i, "extern"))) {
+               match_kw(s, i, "safe") || match_kw(s, i, "const") ||
+               match_kw(s, i, "extern"))) {
+            if (match_kw(s, i, "extern")) saw_extern = true;
             while (i < end && is_rs_ident_char(s[i])) i++;
             skip_ws(s, &i);
+        }
+
+        /* extern "C" { ... } FFI block */
+        if (saw_extern && i < end && s[i] == '{') {
+            size_t close = rs_match_delim_n(s, i, end, '{', '}');
+            parse_rs_scope(s, i + 1, close, impl_owner, card);
+            i = (close < end) ? close + 1 : end;
+            pending_path[0] = '\0';
+            free(vis);
+            continue;
         }
 
         /* use ...; */
@@ -433,23 +486,7 @@ static void parse_rs_scope(const char *s, size_t start, size_t end,
             skip_ws(s, &i);
             char *name = read_ident(s, &i);
 
-            bool in_where = false;
-            while (i < end && s[i] != '{' && s[i] != ';') {
-                if (s[i] == '<') {
-                    size_t gc = rs_match_delim_n(s, i, end, '<', '>');
-                    i = (gc < end) ? gc + 1 : end;
-                    continue;
-                }
-                if (match_kw(s, i, "where") && (i == 0 || !is_rs_ident_char(s[i - 1]))) {
-                    in_where = true;
-                    i += 5;
-                    continue;
-                }
-                if (is_struct && !in_where && s[i] == '(') {
-                    break;
-                }
-                i++;
-            }
+            i = rs_scan_header_end(s, i, end, is_struct);
 
             char *values = sgm_strdup("");
             if (i < end && (s[i] == '{' || (is_struct && s[i] == '('))) {
@@ -477,7 +514,7 @@ static void parse_rs_scope(const char *s, size_t start, size_t end,
         if (i < end && match_kw(s, i, "impl")) {
             i += 4;
             size_t h0 = i;
-            while (i < end && s[i] != '{' && s[i] != ';') i++;
+            i = rs_scan_header_end(s, i, end, false);
             if (i < end && s[i] == '{') {
                 size_t close = rs_match_delim_n(s, i, end, '{', '}');
                 char *hdr = sgm_strndup(s + h0, i - h0);
@@ -513,7 +550,7 @@ static void parse_rs_scope(const char *s, size_t start, size_t end,
 
                 i = (close_p < end) ? close_p + 1 : end;
                 size_t ret_start = i;
-                while (i < end && s[i] != '{' && s[i] != ';') i++;
+                i = rs_scan_header_end(s, i, end, false);
                 char *ret_raw = sgm_strndup(s + ret_start, i - ret_start);
                 char *where_p = find_rs_kw(ret_raw, "where");
                 if (where_p) *where_p = '\0';
@@ -549,8 +586,21 @@ static void parse_rs_scope(const char *s, size_t start, size_t end,
         free(vis);
 
         /* Skip other top-level statements (const, static, type, macros, etc.) */
-        if (i == item_start && i < end && s[i] != ';' && s[i] != '{') i++;
-        while (i < end && s[i] != ';' && s[i] != '{') i++;
+        if (i == item_start && i < end && s[i] != ';' && s[i] != '{' &&
+            s[i] != '(' && s[i] != '[') {
+            i++;
+        }
+        while (i < end && s[i] != ';' && s[i] != '{') {
+            if (s[i] == '(') {
+                size_t close = rs_match_delim_n(s, i, end, '(', ')');
+                i = (close < end) ? close + 1 : end;
+            } else if (s[i] == '[') {
+                size_t close = rs_match_delim_n(s, i, end, '[', ']');
+                i = (close < end) ? close + 1 : end;
+            } else {
+                i++;
+            }
+        }
         if (i < end && s[i] == '{') {
             size_t close = rs_match_delim_n(s, i, end, '{', '}');
             i = (close < end) ? close + 1 : end;
